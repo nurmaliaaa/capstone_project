@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseAdmin = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  }
+);
+
+function normalizeRole(rawRole?: string | null): "owner" | "admin_staf" {
+  const clean = (rawRole || "").trim().toLowerCase();
+  if (clean === "owner" || clean === "super_admin" || clean === "super admin") {
+    return "owner";
+  }
+  return "admin_staf";
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const fullName = String(body.full_name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const phone = String(body.phone || "").trim();
+    const password = String(body.password || "");
+    const role = normalizeRole(body.role);
+
+    if (!fullName || !email || !password) {
+      return NextResponse.json(
+        { error: "Nama lengkap, email, dan password awal wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    if (password.length < 6) {
+      return NextResponse.json(
+        { error: "Password awal minimal 6 karakter." },
+        { status: 400 }
+      );
+    }
+
+    // 1. Buat akun di Supabase Auth
+    const { data: authData, error: authError } =
+      await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: fullName,
+          role,
+        },
+      });
+
+    if (authError || !authData.user) {
+      return NextResponse.json(
+        { error: authError?.message || "Gagal membuat akun auth di Supabase." },
+        { status: 400 }
+      );
+    }
+
+    // 2. Simpan data admin ke tabel public.admins termasuk kolom password
+    const { data: adminRow, error: dbError } = await supabaseAdmin
+      .from("admins")
+      .insert([
+        {
+          auth_user_id: authData.user.id,
+          full_name: fullName,
+          email,
+          phone,
+          password,
+          role,
+          status: "Aktif",
+        },
+      ])
+      .select()
+      .single();
+
+    if (dbError) {
+      await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
+      return NextResponse.json(
+        { error: dbError.message },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json({ admin: adminRow }, { status: 201 });
+  } catch {
+    return NextResponse.json(
+      { error: "Terjadi kesalahan pada server saat membuat akun admin." },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+:root {
+  --burgundy: #8b0805;
+  --burgundy-dark: #690400;
+  --cream: #fff8f3;
+  --sidebar: #f6eee5;
+  --border: #eee3d9;
+  --text: #352923;
+  --muted: #897a70;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+input,
+textarea,
+select {
+  pointer-events: auto;
+  user-select: text;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
