@@ -301,6 +301,7 @@ function CheckoutPageInner(): React.JSX.Element {
   const [selectedShipping, setSelectedShipping] =
     useState<ShippingRateOption | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<string>("qris");
+  const [vaBank, setVaBank] = useState<string>("BCA");
 
   const [items, setItems] = useState<CheckoutItem[]>([]);
   const [voucherCode, setVoucherCode] = useState<string>("HELLOMINI");
@@ -774,12 +775,28 @@ function CheckoutPageInner(): React.JSX.Element {
           grossAmount: totalPayment,
           customerName: recipientName.trim(),
           customerEmail: contactEmail.trim(),
+          customerPhone: recipientPhone.trim(),
           paymentMethod: paymentMethodId,
+          bankCode: vaBank,
         }),
       });
 
       const payJson = await payRes.json();
       setSubmitting(false);
+
+      // Payment gateway aktif: tampilkan QR / nomor VA di halaman bayar.
+      if (payJson?.mode === "komerce" && payJson?.paymentId) {
+        try {
+          window.sessionStorage.setItem(
+            `levana_pay_${orderNumber}`,
+            JSON.stringify(payJson)
+          );
+        } catch {
+          // abaikan jika penyimpanan sesi gagal
+        }
+        router.push(`/customer/pay/${encodeURIComponent(orderNumber)}`);
+        return;
+      }
 
       if (payJson?.redirectUrl) {
         window.location.href = payJson.redirectUrl;
@@ -1324,14 +1341,34 @@ function CheckoutPageInner(): React.JSX.Element {
                     </div>
                   </button>
 
+                  {paymentMethodId === "va" && (
+                    <div className="flex flex-wrap gap-2 rounded-xl border border-[#e7dcd0] bg-white p-3">
+                      <p className="w-full text-[11px] font-semibold text-[#523f36]">
+                        Pilih bank
+                      </p>
+                      {["BCA", "MANDIRI", "BNI", "BRI", "PERMATA"].map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => setVaBank(b)}
+                          className={`rounded-lg border px-3 py-1.5 text-[11px] font-bold ${
+                            vaBank === b
+                              ? "border-[#7a1212] bg-[#fff8f8] text-[#7a1212]"
+                              : "border-[#e7dcd0] bg-[#fbf7f2] text-[#523f36]"
+                          }`}
+                        >
+                          {b}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setPaymentMethodId("card")}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition ${
-                      paymentMethodId === "card"
-                        ? "border-[#7a1212] bg-[#fff8f8]"
-                        : "border-[#e7dcd0] bg-[#fbf7f2]"
-                    }`}
+                    disabled
+                    aria-disabled="true"
+                    title="Belum tersedia"
+                    className="flex w-full cursor-not-allowed items-center justify-between gap-2 rounded-xl border border-[#e7dcd0] bg-[#fbf7f2] p-3.5 text-left opacity-60"
                   >
                     <div className="flex items-start gap-3">
                       <span
@@ -1347,7 +1384,10 @@ function CheckoutPageInner(): React.JSX.Element {
                       </span>
                       <div>
                         <p className="text-xs font-bold text-[#241712]">
-                          Kartu Debit / Kredit Online
+                          Kartu Debit / Kredit Online{" "}
+                          <span className="ml-1 rounded bg-stone-200 px-1.5 py-0.5 text-[8px] font-bold text-stone-600">
+                            SEGERA HADIR
+                          </span>
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#6b584e]">
                           Visa, Mastercard, JCB berlogo 3D Secure OTP
