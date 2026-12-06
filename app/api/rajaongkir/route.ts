@@ -129,14 +129,28 @@ export async function POST(req: NextRequest) {
     }
 
     const list = Array.isArray(json?.data) ? json.data : [];
-    const data = list.map((r: Record<string, unknown>) => ({
-      name: String(r.name ?? r.code ?? ""),
-      code: String(r.code ?? "").toLowerCase(),
-      service: String(r.service ?? ""),
-      description: String(r.description ?? ""),
-      cost: Number(r.cost ?? 0),
-      etd: String(r.etd ?? ""),
-    }));
+
+    // Sembunyikan layanan kargo/trucking (tidak cocok untuk paket pashmina)
+    const isCargo = (r: Record<string, unknown>) =>
+      /trucking|kargo|cargo/i.test(String(r.description ?? "")) ||
+      /^(JTR|GOKIL|CARGO)/i.test(String(r.service ?? ""));
+
+    const data = list
+      .filter((r: Record<string, unknown>) => !isCargo(r))
+      .map((r: Record<string, unknown>) => {
+        // "2-3 day" -> "2-3", "0 day" atau kosong -> "1"
+        const etd = String(r.etd ?? "")
+          .replace(/\s*(days?|hari)\s*$/i, "")
+          .trim();
+        return {
+          name: String(r.name ?? r.code ?? ""),
+          code: String(r.code ?? "").toLowerCase(),
+          service: String(r.service ?? ""),
+          description: String(r.description ?? ""),
+          cost: Number(r.cost ?? 0),
+          etd: etd === "" || etd === "0" ? "1" : etd,
+        };
+      });
     return NextResponse.json({ data });
   } catch {
     return NextResponse.json(
