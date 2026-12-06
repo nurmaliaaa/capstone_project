@@ -241,7 +241,7 @@ export default function ManajemenAdminPage(): React.JSX.Element {
 
   if (!loading && !canManageAdmins) {
     return (
-      <AdminLayout requiredRole="owner">
+      <AdminLayout ownerOnly>
         <div className="rounded-2xl border border-[#eee3d9] bg-white p-8 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#800a0a]">
             <Lock className="h-6 w-6" />
@@ -259,7 +259,7 @@ export default function ManajemenAdminPage(): React.JSX.Element {
   }
 
   return (
-    <AdminLayout requiredRole="owner">
+    <AdminLayout ownerOnly>
       <div className="space-y-5">
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
