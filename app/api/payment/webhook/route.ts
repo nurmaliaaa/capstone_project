@@ -1,33 +1,64 @@
 import crypto from "crypto";
-import { db } from "@/lib/supabase-admin";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  extractOrderNumber,
+  extractStatus,
+  getAdminSupabase,
+  getKomerceConfig,
+  markOrderPaid,
+  markPaymentExpired,
+} from "@/lib/komercePayment";
 
-export async function POST(req: Request) {
-  const raw = await req.text(); // wajib raw body
-  const received = req.headers.get("x-callback-api-key") ?? "";
-  const secret = process.env.KOMERCE_CALLBACK_SECRET!;
+// POST /api/payment/webhook  (dipanggil server Komerce)
+// Tanda tangan: HMAC-SHA256 dari body mentah, kunci = KOMERCE_CALLBACK_API_KEY,
+// dikirim di header X-Callback-Api-Key.
+// Catatan: callback tidak bisa menjangkau localhost. Pakai alamat publik
+// (deploy atau tunnel). Di lokal, halaman bayar memakai pengecekan status.
 
-  const hex = crypto.createHmac("sha256", secret).update(raw).digest("hex");
-  const b64 = crypto.createHmac("sha256", secret).update(raw).digest("base64");
+function safeEqual(a: string, b: string) {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
 
-  // Format signature (hex/base64) harus dicocokkan dengan halaman callback-handling di docs
-  const safeEq = (a: string, b: string) =>
-    a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  if (!safeEq(received, hex) && !safeEq(received, b64)) {
-    return new Response("invalid signature", { status: 401 });
+export async function POST(req: NextRequest) {
+  const cfg = getKomerceConfig();
+  if (!cfg.callbackKey) {
+    return NextResponse.json(
+      { error: "KOMERCE_CALLBACK_API_KEY belum diisi" },
+      { status: 500 }
+    );
   }
 
-  const p = JSON.parse(raw);
-  console.log("Payment callback:", raw); // cek struktur payload, lalu sesuaikan di bawah
+  const raw = await req.text();
+  const signature = (req.headers.get("x-callback-api-key") || "").trim();
+  const hex = crypto
+    .createHmac("sha256", cfg.callbackKey)
+    .update(raw)
+    .digest("hex");
+  const b64 = crypto
+    .createHmac("sha256", cfg.callbackKey)
+    .update(raw)
+    .digest("base64");
 
-  const orderId = p.order_id ?? p.data?.order_id;
-  const s = String(p.status ?? p.data?.status ?? "").toUpperCase();
-  const status = s === "PAID" ? "paid" : s === "EXPIRED" ? "expired" : null;
-
-  if (orderId && status) {
-    await db
-      .from("orders")
-      .update({ status, ...(status === "paid" && { paid_at: new Date().toISOString() }) })
-      .eq("id", orderId);
+  if (!signature || !(safeEqual(signature, hex) || safeEqual(signature, b64))) {
+    return NextResponse.json({ error: "Signature tidak valid" }, { status: 401 });
   }
-  return new Response("ok");
+
+  let body: unknown = {};
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Body tidak valid" }, { status: 400 });
+  }
+
+  const orderNumber = extractOrderNumber(body);
+  const status = extractStatus(body);
+  const supabase = getAdminSupabase();
+
+  if (supabase && orderNumber) {
+    if (status === "PAID") await markOrderPaid(supabase, orderNumber);
+    if (status === "EXPIRED") await markPaymentExpired(supabase, orderNumber);
+  }
+  return NextResponse.json({ ok: true });
 }
