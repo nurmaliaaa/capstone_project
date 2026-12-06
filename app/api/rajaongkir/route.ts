@@ -1,108 +1,146 @@
 import { NextRequest, NextResponse } from "next/server";
 
+// Dipanggil oleh components/ShippingEstimator.tsx
+//   GET  /api/rajaongkir?search=bekasi        -> cari kota/kecamatan tujuan
+//   POST /api/rajaongkir {destination, weight, courier} -> hitung ongkir
+//
+// Mode:
+// - Ada RAJAONGKIR_API_KEY (+ RAJAONGKIR_ORIGIN_ID untuk hitung tarif): memanggil
+//   API RajaOngkir (Komerce).
+// - Tanpa key: mode DEMO (daftar kota contoh + tarif taksiran) supaya checkout
+//   tetap bisa dicoba tanpa akun RajaOngkir.
+
+const BASE_URL =
+  process.env.RAJAONGKIR_BASE_URL || "https://rajaongkir.komerce.id/api/v1";
+
+const DEMO_DESTINATIONS = [
+  "Bekasi Barat, Kota Bekasi, Jawa Barat",
+  "Bekasi Selatan, Kota Bekasi, Jawa Barat",
+  "Bekasi Timur, Kota Bekasi, Jawa Barat",
+  "Bekasi Utara, Kota Bekasi, Jawa Barat",
+  "Mustika Jaya, Kota Bekasi, Jawa Barat",
+  "Cibitung, Kabupaten Bekasi, Jawa Barat",
+  "Kebayoran Baru, Jakarta Selatan, DKI Jakarta",
+  "Pancoran, Jakarta Selatan, DKI Jakarta",
+  "Menteng, Jakarta Pusat, DKI Jakarta",
+  "Cengkareng, Jakarta Barat, DKI Jakarta",
+  "Pulo Gadung, Jakarta Timur, DKI Jakarta",
+  "Kelapa Gading, Jakarta Utara, DKI Jakarta",
+  "Beji, Kota Depok, Jawa Barat",
+  "Bogor Tengah, Kota Bogor, Jawa Barat",
+  "Serpong, Kota Tangerang Selatan, Banten",
+  "Coblong, Kota Bandung, Jawa Barat",
+  "Gubeng, Kota Surabaya, Jawa Timur",
+  "Semarang Tengah, Kota Semarang, Jawa Tengah",
+  "Depok, Kabupaten Sleman, DI Yogyakarta",
+].map((label, i) => ({ id: `demo-${i + 1}`, label }));
+
+const DEMO_RATES = [
+  { name: "JNE", code: "jne", service: "REG", description: "Layanan Reguler", cost: 12000, etd: "2-3" },
+  { name: "SiCepat", code: "sicepat", service: "BEST", description: "Besok Sampai Tujuan", cost: 18000, etd: "1" },
+  { name: "J&T Express", code: "jnt", service: "EZ", description: "Layanan Reguler J&T", cost: 13000, etd: "2-3" },
+];
+
+export async function GET(req: NextRequest) {
+  const search = (req.nextUrl.searchParams.get("search") || "").trim();
+  if (search.length < 3) return NextResponse.json({ data: [] });
+
+  const apiKey = process.env.RAJAONGKIR_API_KEY;
+
+  if (!apiKey) {
+    const q = search.toLowerCase();
+    const data = DEMO_DESTINATIONS.filter((d) =>
+      d.label.toLowerCase().includes(q)
+    ).slice(0, 8);
+    return NextResponse.json({ mode: "demo", data });
+  }
+
+  try {
+    const res = await fetch(
+      `${BASE_URL}/destination/domestic-destination?search=${encodeURIComponent(
+        search
+      )}&limit=10&offset=0`,
+      { headers: { key: apiKey }, cache: "no-store" }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: json?.meta?.message || "Gagal mencari tujuan", data: [] },
+        { status: 502 }
+      );
+    }
+    return NextResponse.json({
+      data: Array.isArray(json?.data) ? json.data : [],
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Tidak bisa terhubung ke RajaOngkir", data: [] },
+      { status: 502 }
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const orderId = String(body.orderId || "").trim();
-    const grossAmount = Math.round(Number(body.grossAmount || 0));
-    const customerName = String(body.customerName || "Member Levana").trim();
-    const customerEmail = String(
-      body.customerEmail || "member@levanastudio.id"
-    ).trim();
-    const paymentMethod = String(body.paymentMethod || "qris").trim();
+    const destination = String(body.destination ?? "").trim();
+    const weight = Math.max(1, Math.round(Number(body.weight || 0)));
+    const courier = String(body.courier || "jne:sicepat:jnt").trim();
 
-    if (!orderId || grossAmount <= 0) {
+    if (!destination) {
       return NextResponse.json(
-        { error: "orderId dan grossAmount wajib valid" },
+        { error: "destination wajib diisi", data: [] },
         { status: 400 }
       );
     }
 
-    const paymentApiKey =
-      process.env.KOMERCE_PAYMENT_API_KEY || process.env.QRIS_PAYMENT_API_KEY;
-    const createUrl =
-      process.env.KOMERCE_PAYMENT_CREATE_URL ||
-      "https://api-sandbox.collaborator.komerce.id/payment/api/v1/create";
+    const apiKey = process.env.RAJAONGKIR_API_KEY;
+    const origin = process.env.RAJAONGKIR_ORIGIN_ID;
 
-    if (!paymentApiKey) {
-      return NextResponse.json({
-        mode: "simulation",
-        orderId,
-        grossAmount,
-        paymentUrl: `/customer/orders?order=${encodeURIComponent(orderId)}`,
-      });
+    // Mode demo: tanpa key, atau tujuan berasal dari daftar demo.
+    if (!apiKey || !origin || destination.startsWith("demo-")) {
+      return NextResponse.json({ mode: "demo", data: DEMO_RATES });
     }
 
-    const res = await fetch(createUrl, {
+    const form = new URLSearchParams({
+      origin,
+      destination,
+      weight: String(weight),
+      courier,
+      price: "lowest",
+    });
+
+    const res = await fetch(`${BASE_URL}/calculate/domestic-cost`, {
       method: "POST",
       headers: {
-        key: paymentApiKey,
-        Authorization: `Bearer ${paymentApiKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
+        key: apiKey,
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: JSON.stringify({
-        order_id: orderId,
-        gross_amount: grossAmount,
-        payment_method: paymentMethod,
-        customer_name: customerName,
-        customer_email: customerEmail,
-      }),
+      body: form.toString(),
       cache: "no-store",
     });
-
-    const rawText = await res.text();
-    let parsed: Record<string, unknown> = {};
-    try {
-      parsed = rawText
-        ? (JSON.parse(rawText) as Record<string, unknown>)
-        : {};
-    } catch {
-      parsed = {};
-    }
-
-    const dataObj =
-      parsed.data && typeof parsed.data === "object"
-        ? (parsed.data as Record<string, unknown>)
-        : parsed;
-
-    const redirectUrl =
-      typeof dataObj.payment_url === "string"
-        ? dataObj.payment_url
-        : typeof dataObj.redirect_url === "string"
-        ? dataObj.redirect_url
-        : typeof dataObj.invoice_url === "string"
-        ? dataObj.invoice_url
-        : typeof dataObj.url === "string"
-        ? dataObj.url
-        : null;
+    const json = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      return NextResponse.json({
-        mode: "fallback",
-        orderId,
-        grossAmount,
-        gatewayStatus: res.status,
-        gatewayMessage:
-          typeof parsed.message === "string"
-            ? parsed.message
-            : "Respons payment API belum mengembalikan URL transaksi",
-        paymentUrl: `/customer/orders?order=${encodeURIComponent(orderId)}`,
-      });
+      return NextResponse.json(
+        { error: json?.meta?.message || "Gagal menghitung ongkir", data: [] },
+        { status: 502 }
+      );
     }
 
-    return NextResponse.json({
-      mode: "komerce-payment",
-      orderId,
-      grossAmount,
-      redirectUrl,
-      paymentUrl:
-        redirectUrl || `/customer/orders?order=${encodeURIComponent(orderId)}`,
-      raw: dataObj,
-    });
+    const list = Array.isArray(json?.data) ? json.data : [];
+    const data = list.map((r: Record<string, unknown>) => ({
+      name: String(r.name ?? r.code ?? ""),
+      code: String(r.code ?? "").toLowerCase(),
+      service: String(r.service ?? ""),
+      description: String(r.description ?? ""),
+      cost: Number(r.cost ?? 0),
+      etd: String(r.etd ?? ""),
+    }));
+    return NextResponse.json({ data });
   } catch {
     return NextResponse.json(
-      { error: "Terjadi kesalahan saat memproses payment gateway" },
+      { error: "Terjadi kesalahan saat menghitung ongkir", data: [] },
       { status: 500 }
     );
   }
