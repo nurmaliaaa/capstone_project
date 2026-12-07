@@ -1,8 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-// Helper khusus server untuk Komerce Payment API (Virtual Account & QRIS).
-// Dokumentasi: https://www.rajaongkir.com/docs/payment-api/getting-started/available-endpoints
-
 type Rec = Record<string, unknown>;
 
 export function getAdminSupabase(): SupabaseClient | null {
@@ -40,12 +37,6 @@ export function getKomerceConfig() {
   };
 }
 
-/**
- * Demo payments (no real money) — PAYMENT_DEMO_MODE=true and either:
- *  • no gateway key configured, or
- *  • the gateway points to the SANDBOX (QRISLY sandbox has no "simulate payment" feature).
- * Never available when the gateway points to production.
- */
 export function demoModeEnabled(): boolean {
   if (process.env.PAYMENT_DEMO_MODE !== "true") return false;
   const cfg = getKomerceConfig();
@@ -65,8 +56,6 @@ function pickString(obj: Rec, keys: string[]): string {
   return "";
 }
 
-// Nama field dibuat toleran karena contoh respons lengkap tidak tersedia di
-// dokumentasi publik. Cek `raw` dari hasil sandbox lalu sesuaikan bila perlu.
 export function normalizeCreateResponse(json: unknown) {
   const root = asRec(json);
   const data = asRec(root.data ?? root);
@@ -125,7 +114,6 @@ export function extractOrderNumber(json: unknown): string {
   );
 }
 
-// Pesanan di database memakai order_code berawalan "#" (contoh: #LS-2026-1234).
 export const toOrderCode = (orderNumber: string) =>
   orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`;
 
@@ -143,8 +131,7 @@ export async function markOrderPaid(
     .from("orders")
     .update({ payment_status: "Lunas" })
     .eq("order_code", orderCode);
-  // Ubah status pesanan hanya jika masih menunggu, supaya callback ulang tidak
-  // memundurkan pesanan yang sudah dikemas atau dikirim admin.
+
   await supabase
     .from("orders")
     .update({
@@ -154,13 +141,9 @@ export async function markOrderPaid(
     .eq("order_code", orderCode)
     .eq("status", "pending");
 
-  // Kurangi stok produk. Aman dipanggil berulang: database hanya mengurangi
-  // sekali per pesanan (lihat supabase/stock.sql).
   await deductStock(supabase, orderCode);
 }
 
-// Stok dikurangi/dikembalikan lewat fungsi SQL supaya atomik dan tidak bisa
-// dobel walau webhook dikirim ulang atau status dicek berkali-kali.
 export async function deductStock(
   supabase: SupabaseClient,
   orderNumber: string
@@ -212,8 +195,6 @@ export async function markPaymentExpired(
     .eq("payment_status", "Menunggu Pembayaran");
 }
 
-// ---------- QRISLY ----------
-// Waktu dari QRISLY berformat "2026-03-03 14:52:52" tanpa zona (WIB).
 export function parseGatewayTime(value: string): string {
   const v = value.trim();
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(v)) {
@@ -232,7 +213,6 @@ export function normalizeQrislyGenerate(json: unknown) {
   };
 }
 
-// unpaid | paid | expired | cancelled
 export function extractQrislyStatus(json: unknown): GatewayStatus {
   const data = asRec(asRec(json).data);
   const s = pickString(data, ["payment_status", "status"]).toLowerCase();
@@ -241,7 +221,6 @@ export function extractQrislyStatus(json: unknown): GatewayStatus {
   return "PENDING";
 }
 
-// "qris_id" dari upload bisa berupa angka atau UUID: kirim persis seperti aslinya.
 export function qrisIdValue(id: string): number | string {
   return /^\d+$/.test(id) ? Number(id) : id;
 }
