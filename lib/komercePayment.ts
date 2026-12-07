@@ -41,10 +41,10 @@ export function getKomerceConfig() {
 }
 
 /**
-- Demo payments (no real money) — PAYMENT_DEMO_MODE=true and either:
--  • no gateway key configured, or
--  • the gateway points to the SANDBOX (QRISLY sandbox has no "simulate payment" feature).
-- Never available when the gateway points to production.
+ * Demo payments (no real money) — PAYMENT_DEMO_MODE=true and either:
+ *  • no gateway key configured, or
+ *  • the gateway points to the SANDBOX (QRISLY sandbox has no "simulate payment" feature).
+ * Never available when the gateway points to production.
  */
 export function demoModeEnabled(): boolean {
   if (process.env.PAYMENT_DEMO_MODE !== "true") return false;
@@ -135,17 +135,6 @@ export async function markOrderPaid(
 ) {
   const orderCode = toOrderCode(orderNumber);
 
-  // 1. Cek pesanan & status saat ini agar pemotongan stok tidak jalan ganda
-  const { data: existingOrder } = await supabase
-    .from("orders")
-    .select("id, payment_status")
-    .eq("order_code", orderCode)
-    .maybeSingle();
-
-  const alreadyPaid =
-    String(existingOrder?.payment_status || "").toLowerCase() === "lunas";
-
-  // 2. Update status pembayaran & pesanan menjadi Lunas
   await supabase
     .from("payments")
     .update({ payment_status: "Lunas" })
@@ -165,48 +154,50 @@ export async function markOrderPaid(
     .eq("order_code", orderCode)
     .eq("status", "pending");
 
-  // 3. Kurangi stok produk di tabel menus saat order baru pertama kali lunas
-  if (existingOrder?.id && !alreadyPaid) {
-    const { data: orderItems } = await supabase
-      .from("order_items")
-      .select("menu_id, product_name, quantity")
-      .eq("order_id", existingOrder.id);
+  // Kurangi stok produk. Aman dipanggil berulang: database hanya mengurangi
+  // sekali per pesanan (lihat supabase/stock.sql).
+  await deductStock(supabase, orderCode);
+}
 
-    if (Array.isArray(orderItems)) {
-      for (const item of orderItems) {
-        const qtyPurchased = Math.max(1, Number(item.quantity || 1));
-
-        let productRow: { id: string; stock?: number | null } | null = null;
-
-        if (item.menu_id) {
-          const { data } = await supabase
-            .from("menus")
-            .select("id, stock")
-            .eq("id", item.menu_id)
-            .maybeSingle();
-          productRow = data;
-        }
-
-        if (!productRow && item.product_name) {
-          const cleanName = String(item.product_name).split("—")[0].trim();
-          const { data } = await supabase
-            .from("menus")
-            .select("id, stock")
-            .ilike("name", `%${cleanName}%`)
-            .limit(1)
-            .maybeSingle();
-          productRow = data;
-        }
-
-        if (productRow?.id && typeof productRow.stock === "number") {
-          const nextStock = Math.max(0, productRow.stock - qtyPurchased);
-          await supabase
-            .from("menus")
-            .update({ stock: nextStock })
-            .eq("id", productRow.id);
-        }
-      }
+// Stok dikurangi/dikembalikan lewat fungsi SQL supaya atomik dan tidak bisa
+// dobel walau webhook dikirim ulang atau status dicek berkali-kali.
+export async function deductStock(
+  supabase: SupabaseClient,
+  orderNumber: string
+) {
+  try {
+    const { data, error } = await supabase.rpc("deduct_stock_for_order", {
+      p_order_code: toOrderCode(orderNumber),
+    });
+    if (error) {
+      console.error("[Levana] gagal mengurangi stok:", error.message);
+      return;
     }
+    const short = (data as { short?: unknown[] } | null)?.short;
+    if (Array.isArray(short) && short.length > 0) {
+      console.warn(
+        "[Levana] stok tidak cukup saat pembayaran masuk (stok diset 0):",
+        JSON.stringify(short)
+      );
+    }
+  } catch (err) {
+    console.error("[Levana] gagal mengurangi stok:", err);
+  }
+}
+
+export async function restoreStock(
+  supabase: SupabaseClient,
+  orderNumber: string
+) {
+  try {
+    const { error } = await supabase.rpc("restore_stock_for_order", {
+      p_order_code: toOrderCode(orderNumber),
+    });
+    if (error) {
+      console.error("[Levana] gagal mengembalikan stok:", error.message);
+    }
+  } catch (err) {
+    console.error("[Levana] gagal mengembalikan stok:", err);
   }
 }
 
