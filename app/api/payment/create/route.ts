@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getRequestUser, signPayment, verifyOrderTotal } from "@/lib/server/orderSecurity";
 import {
+  demoModeEnabled,
   getAdminSupabase,
   getKomerceConfig,
   normalizeCreateResponse,
@@ -14,24 +16,26 @@ import {
 
 const ALLOWED_BANKS = ["BCA", "MANDIRI", "BNI", "BRI", "PERMATA"];
 
+/** Indonesian mobile number → "08…" or "" when it is not a valid number (e.g. "-"). */
+function normalizePhone(raw: unknown): string {
+  let d = String(raw || "").replace(/[^\d]/g, "");
+  if (d.startsWith("62")) d = `0${d.slice(2)}`;
+  return /^08\d{8,12}$/.test(d) ? d : "";
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const orderId = String(body.orderId || "").trim(); // contoh: LS-2026-1234
+    const body = await req.json().catch(() => ({}));
+    const orderId = String(body.orderId || "").trim().slice(0, 40); // contoh: LS-2026-K7Q2XM
     let grossAmount = Math.round(Number(body.grossAmount || 0));
-    const customerName = String(body.customerName || "Member Levana").trim();
-    const customerEmail = String(
-      body.customerEmail || "member@levanastudio.id"
-    ).trim();
-    const customerPhone = String(body.customerPhone || "").trim() || "-";
+    let customerName = String(body.customerName || "").trim();
+    let customerEmail = String(body.customerEmail || "").trim();
+    let customerPhone = normalizePhone(body.customerPhone);
     const method = String(body.paymentMethod || "qris").trim();
     const bankCode = String(body.bankCode || "BCA").trim().toUpperCase();
 
-    if (!orderId || grossAmount <= 0) {
-      return NextResponse.json(
-        { error: "orderId dan grossAmount wajib valid" },
-        { status: 400 }
-      );
+    if (!/^#?[A-Z]{2,5}-[A-Z0-9-]{3,24}$/i.test(orderId)) {
+      return NextResponse.json({ error: "Nomor pesanan tidak valid" }, { status: 400 });
     }
     if (method !== "qris" && method !== "va") {
       return NextResponse.json(
@@ -49,9 +53,14 @@ export async function POST(req: NextRequest) {
     // Jangan percaya nominal dari browser: ambil total asli dari tabel orders.
     const supabase = getAdminSupabase();
     if (supabase) {
+      // Only the signed-in owner of the order may create its payment code.
+      const user = await getRequestUser(supabase, req);
+      if (!user) {
+        return NextResponse.json({ error: "Silakan login ulang untuk melanjutkan pembayaran." }, { status: 401 });
+      }
       const { data: order, error: orderError } = await supabase
         .from("orders")
-        .select("order_code, total_amount")
+        .select("id, order_code, status, payment_status, subtotal, shipping_cost, total_amount, user_id, customer_name, customer_email, customer_phone")
         .eq("order_code", toOrderCode(orderId))
         .maybeSingle();
       if (orderError) {
@@ -66,7 +75,39 @@ export async function POST(req: NextRequest) {
           { status: 404 }
         );
       }
-      grossAmount = Math.round(Number(order.total_amount || 0));
+      if (order.user_id !== user.id) {
+        return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
+      }
+      if (String(order.status || "").toLowerCase() !== "pending" || /lunas|paid|dibayar|settle|batal|cancel/i.test(String(order.payment_status || ""))) {
+        return NextResponse.json({ error: "Pesanan ini tidak sedang menunggu pembayaran." }, { status: 409 });
+      }
+      // Never trust totals written by the browser: recompute from database prices.
+      const verified = await verifyOrderTotal(supabase, order, {
+        destinationId: typeof body.destinationId === "string" || typeof body.destinationId === "number" ? String(body.destinationId) : undefined,
+        courierCode: typeof body.courierCode === "string" ? body.courierCode : undefined,
+        service: typeof body.service === "string" ? body.service : undefined,
+      });
+      if (!verified.ok) {
+        return NextResponse.json({ error: verified.error }, { status: 422 });
+      }
+      grossAmount = verified.total;
+
+      // Customer details come from the order itself (e.g. when a QR is re-created
+      // from the payment page after it expired), not from the browser.
+      customerName = String(order.customer_name || customerName || "").trim();
+      customerEmail = String(order.customer_email || customerEmail || "").trim();
+      const fromBody = customerPhone;
+      customerPhone = normalizePhone(order.customer_phone) || fromBody;
+      if (!customerPhone && order.user_id) {
+        const { data: profile } = await supabase.from("profiles").select("phone, email, name").eq("id", order.user_id).maybeSingle();
+        customerPhone = normalizePhone(profile?.phone);
+        customerEmail = customerEmail || String(profile?.email || "");
+        customerName = customerName || String(profile?.name || "");
+      }
+      // remember a phone number typed on the payment page for older orders saved without one
+      if (customerPhone && !normalizePhone(order.customer_phone)) {
+        await supabase.from("orders").update({ customer_phone: customerPhone }).eq("order_code", order.order_code);
+      }
       if (grossAmount <= 0) {
         return NextResponse.json(
           { error: "Total pesanan tidak valid" },
@@ -74,6 +115,9 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+
+    customerName = customerName || "Member Levana";
+    customerEmail = customerEmail || "member@levanastudio.id";
 
     const fallbackUrl = `/customer/orders?order=${encodeURIComponent(orderId)}`;
     const cfg = getKomerceConfig();
@@ -111,6 +155,7 @@ export async function POST(req: NextRequest) {
           mode: "fallback",
           orderId,
           grossAmount,
+          demo: demoModeEnabled(),
           gatewayStatus: qres.status,
           gatewayMessage: msg || "QRISLY belum mengembalikan QR pembayaran",
           paymentUrl: fallbackUrl,
@@ -118,11 +163,13 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({
         mode: "komerce",
+        demo: demoModeEnabled(),
         provider: "qrisly",
         method: "qris",
         orderId,
         grossAmount: q.finalAmount || grossAmount, // sudah termasuk kode unik
         paymentId: q.historyId,
+        statusToken: signPayment("qrisly", String(q.historyId), toOrderCode(orderId)),
         qrString: q.qrString,
         vaNumber: "",
         bankCode: "",
@@ -138,8 +185,16 @@ export async function POST(req: NextRequest) {
         mode: "simulation",
         orderId,
         grossAmount,
+        demo: demoModeEnabled(),
         paymentUrl: fallbackUrl,
       });
+    }
+
+    if (!customerPhone) {
+      return NextResponse.json(
+        { error: "Nomor WhatsApp belum ada di pesanan ini. Isi nomornya untuk membuat kode pembayaran.", needPhone: true },
+        { status: 422 }
+      );
     }
 
     const payload: Record<string, unknown> = {
@@ -200,6 +255,7 @@ export async function POST(req: NextRequest) {
         mode: "fallback",
         orderId,
         grossAmount,
+        demo: demoModeEnabled(),
         gatewayStatus: res.status,
         gatewayMessage:
           meta?.message ||
@@ -210,11 +266,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       mode: "komerce",
+      demo: demoModeEnabled(),
       provider: "payment",
       method,
       orderId,
       grossAmount,
       paymentId: info.paymentId,
+      statusToken: signPayment("payment", String(info.paymentId), toOrderCode(orderId)),
       qrString: info.qrString,
       vaNumber: info.vaNumber,
       bankCode: info.bankCode || (method === "va" ? bankCode : ""),

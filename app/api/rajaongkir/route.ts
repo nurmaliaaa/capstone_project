@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { quoteShipping, sanitizeCouriers } from "@/lib/server/shipping";
 
 // Dipanggil oleh components/ShippingEstimator.tsx
 //   GET  /api/rajaongkir?search=bekasi        -> cari kota/kecamatan tujuan
@@ -13,36 +14,40 @@ import { NextRequest, NextResponse } from "next/server";
 const BASE_URL =
   process.env.RAJAONGKIR_BASE_URL || "https://rajaongkir.komerce.id/api/v1";
 
-const DEMO_DESTINATIONS = [
-  "Bekasi Barat, Kota Bekasi, Jawa Barat",
-  "Bekasi Selatan, Kota Bekasi, Jawa Barat",
-  "Bekasi Timur, Kota Bekasi, Jawa Barat",
-  "Bekasi Utara, Kota Bekasi, Jawa Barat",
-  "Mustika Jaya, Kota Bekasi, Jawa Barat",
-  "Cibitung, Kabupaten Bekasi, Jawa Barat",
-  "Kebayoran Baru, Jakarta Selatan, DKI Jakarta",
-  "Pancoran, Jakarta Selatan, DKI Jakarta",
-  "Menteng, Jakarta Pusat, DKI Jakarta",
-  "Cengkareng, Jakarta Barat, DKI Jakarta",
-  "Pulo Gadung, Jakarta Timur, DKI Jakarta",
-  "Kelapa Gading, Jakarta Utara, DKI Jakarta",
-  "Beji, Kota Depok, Jawa Barat",
-  "Bogor Tengah, Kota Bogor, Jawa Barat",
-  "Serpong, Kota Tangerang Selatan, Banten",
-  "Coblong, Kota Bandung, Jawa Barat",
-  "Gubeng, Kota Surabaya, Jawa Timur",
-  "Semarang Tengah, Kota Semarang, Jawa Tengah",
-  "Depok, Kabupaten Sleman, DI Yogyakarta",
-].map((label, i) => ({ id: `demo-${i + 1}`, label }));
+// Demo data (no API key): same shape as RajaOngkir's destination search,
+// including zip_code so checkout can fill the postal code automatically.
+const DEMO_DESTINATIONS = (
+  [
+    ["CILEUNGSI", "CILEUNGSI", "BOGOR", "JAWA BARAT", "16820"],
+    ["CILEUNGSI KIDUL", "CILEUNGSI", "BOGOR", "JAWA BARAT", "16820"],
+    ["BOJONG MENTENG", "RAWALUMBU", "BEKASI", "JAWA BARAT", "17117"],
+    ["MARGAHAYU", "BEKASI TIMUR", "BEKASI", "JAWA BARAT", "17113"],
+    ["KAYURINGIN JAYA", "BEKASI SELATAN", "BEKASI", "JAWA BARAT", "17144"],
+    ["SENAYAN", "KEBAYORAN BARU", "JAKARTA SELATAN", "DKI JAKARTA", "12190"],
+    ["PANCORAN", "PANCORAN", "JAKARTA SELATAN", "DKI JAKARTA", "12780"],
+    ["MENTENG", "MENTENG", "JAKARTA PUSAT", "DKI JAKARTA", "10310"],
+    ["KELAPA GADING BARAT", "KELAPA GADING", "JAKARTA UTARA", "DKI JAKARTA", "14240"],
+    ["BEJI", "BEJI", "DEPOK", "JAWA BARAT", "16421"],
+    ["KUKUSAN", "BEJI", "DEPOK", "JAWA BARAT", "16425"],
+    ["PABATON", "BOGOR TENGAH", "BOGOR", "JAWA BARAT", "16121"],
+    ["LENGKONG GUDANG", "SERPONG", "TANGERANG SELATAN", "BANTEN", "15321"],
+    ["DAGO", "COBLONG", "BANDUNG", "JAWA BARAT", "40135"],
+    ["AIRLANGGA", "GUBENG", "SURABAYA", "JAWA TIMUR", "60286"],
+    ["CATURTUNGGAL", "DEPOK", "SLEMAN", "DI YOGYAKARTA", "55281"],
+  ] as const
+).map(([sub, dist, city, prov, zip], i) => ({
+  id: `demo-${i + 1}`,
+  label: `${sub}, ${dist}, ${city}, ${prov}, ${zip}`,
+  subdistrict_name: sub,
+  district_name: dist,
+  city_name: city,
+  province_name: prov,
+  zip_code: zip,
+}));
 
-const DEMO_RATES = [
-  { name: "JNE", code: "jne", service: "REG", description: "Layanan Reguler", cost: 12000, etd: "2-3" },
-  { name: "SiCepat", code: "sicepat", service: "BEST", description: "Besok Sampai Tujuan", cost: 18000, etd: "1" },
-  { name: "J&T Express", code: "jnt", service: "EZ", description: "Layanan Reguler J&T", cost: 13000, etd: "2-3" },
-];
 
 export async function GET(req: NextRequest) {
-  const search = (req.nextUrl.searchParams.get("search") || "").trim();
+  const search = (req.nextUrl.searchParams.get("search") || "").trim().slice(0, 60);
   if (search.length < 3) return NextResponse.json({ data: [] });
 
   const apiKey = process.env.RAJAONGKIR_API_KEY;
@@ -81,81 +86,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const destination = String(body.destination ?? "").trim();
-    const weight = Math.max(1, Math.round(Number(body.weight || 0)));
-    const courier = String(body.courier || "jne:sicepat:jnt").trim();
-
-    if (!destination) {
-      return NextResponse.json(
-        { error: "destination wajib diisi", data: [] },
-        { status: 400 }
-      );
-    }
-
-    const apiKey = process.env.RAJAONGKIR_API_KEY;
-    const origin = process.env.RAJAONGKIR_ORIGIN_ID;
-
-    // Mode demo: tanpa key, atau tujuan berasal dari daftar demo.
-    if (!apiKey || !origin || destination.startsWith("demo-")) {
-      return NextResponse.json({ mode: "demo", data: DEMO_RATES });
-    }
-
-    const form = new URLSearchParams({
-      origin,
-      destination,
-      weight: String(weight),
-      courier,
-      price: "lowest",
-    });
-
-    const res = await fetch(`${BASE_URL}/calculate/domestic-cost`, {
-      method: "POST",
-      headers: {
-        key: apiKey,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: form.toString(),
-      cache: "no-store",
-    });
-    const json = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: json?.meta?.message || "Gagal menghitung ongkir", data: [] },
-        { status: 502 }
-      );
-    }
-
-    const list = Array.isArray(json?.data) ? json.data : [];
-
-    // Sembunyikan layanan kargo/trucking (tidak cocok untuk paket pashmina)
-    const isCargo = (r: Record<string, unknown>) =>
-      /trucking|kargo|cargo/i.test(String(r.description ?? "")) ||
-      /^(JTR|GOKIL|CARGO)/i.test(String(r.service ?? ""));
-
-    const data = list
-      .filter((r: Record<string, unknown>) => !isCargo(r))
-      .map((r: Record<string, unknown>) => {
-        // "2-3 day" -> "2-3", "0 day" atau kosong -> "1"
-        const etd = String(r.etd ?? "")
-          .replace(/\s*(days?|hari)\s*$/i, "")
-          .trim();
-        return {
-          name: String(r.name ?? r.code ?? ""),
-          code: String(r.code ?? "").toLowerCase(),
-          service: String(r.service ?? ""),
-          description: String(r.description ?? ""),
-          cost: Number(r.cost ?? 0),
-          etd: etd === "" || etd === "0" ? "1" : etd,
-        };
-      });
-    return NextResponse.json({ data });
-  } catch {
-    return NextResponse.json(
-      { error: "Terjadi kesalahan saat menghitung ongkir", data: [] },
-      { status: 500 }
-    );
-  }
+  const body = await req.json().catch(() => ({}));
+  const destination = String(body.destination ?? "").trim();
+  if (!destination) return NextResponse.json({ error: "destination wajib diisi", data: [] }, { status: 400 });
+  const q = await quoteShipping(destination, Number(body.weight || 0), sanitizeCouriers(body.courier));
+  if (!q.ok) return NextResponse.json({ error: q.error, data: [] }, { status: 502 });
+  return NextResponse.json(q.mode === "demo" ? { mode: "demo", data: q.data } : { data: q.data });
 }

@@ -9,7 +9,6 @@ import {
   Printer,
   CheckCircle2,
   MapPin,
-  Mail,
   MessageCircle,
   Package,
 } from "lucide-react";
@@ -112,7 +111,7 @@ function buildInvoiceFromRow(
     paymentMethod: String(
       row.payment_method || "QRIS (Semua E-Wallet & Mobile Banking)"
     ),
-    courier: String(row.courier || "JNE Reguler"),
+    courier: String(row.courier || "Kurir"),
     recipientName: String(row.recipient_name || customerName),
     recipientPhone: String(row.recipient_phone || "-"),
     recipientAddress: String(row.shipping_address || "-"),
@@ -122,7 +121,7 @@ function buildInvoiceFromRow(
     subtotal,
     shippingCost,
     discountAmount,
-    voucherCode: String(row.voucher_code || "HELLOMINI"),
+    voucherCode: String(row.voucher_code || ""),
     serviceFee,
     totalAmount,
     items,
@@ -145,7 +144,7 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
       const authUser = sessionData?.session?.user;
 
       if (!authUser) {
-        router.replace("/auth");
+        router.replace(`/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
 
@@ -234,7 +233,7 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f1ea] text-[#241712] print:bg-white">
+    <div className="levana-public min-h-screen bg-subtle text-ink print:bg-surface">
       <style jsx global>{`
         @media print {
           .no-print {
@@ -245,7 +244,7 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
           }
           .invoice-sheet {
             box-shadow: none !important;
-            border: 1px solid #e7dcd0 !important;
+            border: 1px solid #e5ddd1 !important;
             margin: 0 !important;
             max-width: 100% !important;
           }
@@ -253,11 +252,11 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
       `}</style>
 
       {/* Top Action Bar (Disembunyikan saat print) */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#e8ddd0] bg-[#fbf7f2]/95 backdrop-blur">
+      <header className="no-print sticky top-0 z-30 border-b border-line bg-subtle/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
             href={`/customer/orders/${encodeURIComponent(rawParamId)}`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#523f36] hover:text-[#7a1212]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2 hover:text-brand"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Kembali ke Detail Pesanan</span>
@@ -266,85 +265,85 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
           <div className="flex items-center gap-2.5">
             <Link
               href="/customer/orders"
-              className="rounded-lg border border-[#dfd2c3] bg-white px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#523f36] uppercase hover:border-[#7a1212]"
+              className="btn-secondary btn-sm"
             >
-              PESANAN SAYA
+              Pesanan saya
             </Link>
             <button
               type="button"
               onClick={handlePrintPdf}
               disabled={!invoice}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#7a1212] px-3.5 py-1.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#5e0d0d] disabled:opacity-50"
+              className="btn-primary btn-sm"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>CETAK / SIMPAN PDF</span>
+              <span>Cetak / simpan PDF</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Lembar Faktur */}
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+      <div className="container-page max-w-4xl py-8">
         {loading ? (
-          <div className="rounded-xl border border-[#e7dcd0] bg-white p-12 text-center text-xs text-[#7c6a60]">
+          <div className="rounded-xl border border-line bg-surface p-12 text-center text-xs text-ink-2">
             Menyiapkan dokumen faktur...
           </div>
         ) : !invoice ? (
-          <div className="rounded-xl border border-[#e7dcd0] bg-white px-6 py-12 text-center">
-            <p className="text-[10px] font-bold tracking-wider text-[#7a1212] uppercase">
+          <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center">
+            <p className="text-2xs font-semibold tracking-caps text-brand uppercase">
               FAKTUR TIDAK DITEMUKAN
             </p>
-            <h1 className="mt-1 font-serif text-xl font-bold text-[#241712]">
+            <h1 className="mt-1 text-xl font-medium text-ink">
               Data Faktur Pesanan Tidak Tersedia
             </h1>
-            <p className="mx-auto mt-1.5 max-w-md text-xs text-[#7c6a60]">
+            <p className="mx-auto mt-1.5 max-w-md text-xs text-ink-2">
               Pastikan nomor pesanan valid atau kembali ke halaman Pesanan Saya.
             </p>
             <Link
               href="/customer/orders"
-              className="mt-5 inline-block rounded-lg bg-[#7a1212] px-4 py-2 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#5e0d0d]"
+              className="btn-primary btn-sm mt-5"
             >
-              KEMBALI KE PESANAN SAYA
+              Kembali ke pesanan saya
             </Link>
           </div>
         ) : (
-          <article className="invoice-sheet rounded-2xl border border-[#e7dcd0] bg-white p-6 shadow-sm sm:p-8">
+          <article className="invoice-sheet rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
             {/* Kop Brand & Status Faktur */}
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#f0e6da] pb-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-6">
               <div>
                 <div className="leading-none">
-                  <span className="font-serif text-2xl font-bold tracking-wide text-[#7a1212]">
+                  <span className="text-2xl font-semibold tracking-caps text-brand">
                     LEVANA
                   </span>
-                  <span className="ml-1.5 text-[11px] font-semibold tracking-widest text-[#8c776b] uppercase">
+                  <span className="ml-1.5 text-xs font-semibold tracking-caps text-ink-2 uppercase">
                     • STUDIO
                   </span>
                 </div>
-                <p className="mt-2 text-[11px] leading-relaxed text-[#6b584e]">
+                <p className="mt-2 text-xs leading-relaxed text-ink-2">
                   Studio Jakarta Selatan, DKI Jakarta, Indonesia
                   <br />
-                  Email: hello@levanastudio.id • WA: +62 812-8900-1190
+                  Instagram: @levanastudio.co
                 </p>
               </div>
 
               <div className="text-left sm:text-right">
-                <p className="text-[9px] font-bold tracking-widest text-[#7a1212] uppercase">
+                <p className="text-2xs font-semibold tracking-caps text-brand uppercase">
                   FAKTUR PEMBELIAN RESMI
                 </p>
-                <h1 className="mt-1 font-serif text-xl font-bold text-[#241712]">
+                <h1 className="mt-1 text-xl font-medium text-ink">
                   {invoice.invoiceNumber}
                 </h1>
-                <p className="mt-0.5 text-[11px] text-[#7c6a60]">
+                <p className="mt-0.5 text-xs text-ink-2">
                   No. Pesanan:{" "}
-                  <strong className="text-[#241712]">
+                  <strong className="text-ink">
                     {invoice.orderNumber}
                   </strong>
                 </p>
-                <p className="text-[11px] text-[#7c6a60]">
+                <p className="text-xs text-ink-2">
                   Tanggal: {invoice.createdAtText}
                 </p>
 
-                <span className="mt-2 inline-flex items-center gap-1 rounded bg-[#eef7f1] px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-emerald-700 uppercase">
+                <span className="mt-2 inline-flex items-center gap-1 rounded bg-success-soft px-2.5 py-0.5 text-2xs font-semibold tracking-caps text-success uppercase">
                   <CheckCircle2 className="h-3 w-3" />
                   <span>{invoice.paymentStatus}</span>
                 </span>
@@ -353,42 +352,42 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
 
             {/* Informasi Pembeli & Pengiriman */}
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-[#f0e6da] bg-[#fbf7f2] p-4 text-xs">
-                <p className="text-[9px] font-bold tracking-wider text-[#9c8a7e] uppercase">
+              <div className="rounded-xl border border-line bg-subtle p-4 text-xs">
+                <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   DITAGIHKAN KEPADA
                 </p>
-                <p className="mt-1.5 font-bold text-[#241712]">
+                <p className="mt-1.5 font-semibold text-ink">
                   {invoice.customerName}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#6b584e]">
+                <p className="mt-0.5 text-xs text-ink-2">
                   {invoice.customerEmail || "-"}
                 </p>
-                <p className="mt-2 text-[11px] text-[#523f36]">
+                <p className="mt-2 text-xs text-ink-2">
                   Metode Pembayaran:{" "}
-                  <strong className="font-semibold text-[#241712]">
+                  <strong className="font-semibold text-ink">
                     {invoice.paymentMethod}
                   </strong>
                 </p>
               </div>
 
-              <div className="rounded-xl border border-[#f0e6da] bg-[#fbf7f2] p-4 text-xs">
-                <p className="text-[9px] font-bold tracking-wider text-[#9c8a7e] uppercase">
+              <div className="rounded-xl border border-line bg-subtle p-4 text-xs">
+                <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   TUJUAN PENGIRIMAN
                 </p>
-                <p className="mt-1.5 font-bold text-[#241712]">
+                <p className="mt-1.5 font-semibold text-ink">
                   {invoice.recipientName} ({invoice.recipientPhone})
                 </p>
-                <p className="mt-1 leading-relaxed text-[11px] text-[#523f36]">
+                <p className="mt-1 leading-relaxed text-xs text-ink-2">
                   {invoice.recipientAddress}
                 </p>
-                <p className="mt-1.5 text-[11px] text-[#6b584e]">
+                <p className="mt-1.5 text-xs text-ink-2">
                   Kurir:{" "}
-                  <strong className="font-semibold text-[#241712]">
+                  <strong className="font-semibold text-ink">
                     {invoice.courier}
                   </strong>
                 </p>
                 {invoice.courierNote && (
-                  <p className="mt-1 text-[10px] italic text-[#7c6a60]">
+                  <p className="mt-1 text-2xs italic text-ink-2">
                     Catatan: &ldquo;{invoice.courierNote}&rdquo;
                   </p>
                 )}
@@ -396,22 +395,22 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
             </div>
 
             {/* Tabel Rincian Item */}
-            <div className="mt-6 overflow-x-auto rounded-xl border border-[#e7dcd0]">
+            <div className="mt-6 overflow-x-auto rounded-xl border border-line">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#e7dcd0] bg-[#fbf7f2] text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
+                  <tr className="border-b border-line bg-subtle text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                     <th className="px-4 py-3">PRODUK</th>
                     <th className="px-4 py-3 text-right">HARGA SATUAN</th>
                     <th className="px-4 py-3 text-center">JUMLAH</th>
                     <th className="px-4 py-3 text-right">SUBTOTAL</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0e6da]">
+                <tbody className="divide-y divide-line">
                   {invoice.items.map((item) => (
                     <tr key={item.id}>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#e7dcd0] bg-[#f4ede4]">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-subtle">
                             {item.imageUrl ? (
                               <img
                                 src={item.imageUrl}
@@ -419,26 +418,26 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
                                 className="h-full w-full object-cover"
                               />
                             ) : (
-                              <Package className="h-4 w-4 text-[#9c8a7e]" />
+                              <Package className="h-4 w-4 text-ink-3" />
                             )}
                           </div>
                           <div>
-                            <p className="font-serif text-xs font-bold text-[#241712]">
+                            <p className="text-xs font-medium text-ink">
                               {item.name}
                             </p>
-                            <p className="text-[10px] text-[#7c6a60]">
+                            <p className="text-2xs text-ink-2">
                               {item.specText}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-medium text-[#523f36]">
+                      <td className="px-4 py-3.5 text-right font-medium text-ink-2">
                         {formatRupiah(item.unitPrice)}
                       </td>
-                      <td className="px-4 py-3.5 text-center font-semibold text-[#241712]">
+                      <td className="px-4 py-3.5 text-center font-semibold text-ink">
                         {item.quantity}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-bold text-[#241712]">
+                      <td className="px-4 py-3.5 text-right font-semibold text-ink">
                         {formatRupiah(item.unitPrice * item.quantity)}
                       </td>
                     </tr>
@@ -449,49 +448,45 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
 
             {/* Ringkasan Biaya Akhir */}
             <div className="mt-6 flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-              <div className="space-y-1 text-[11px] text-[#7c6a60]">
+              <div className="space-y-1 text-xs text-ink-2">
                 <p className="flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-[#7a1212]" />
+                  <MapPin className="h-3.5 w-3.5 text-brand" />
                   <span>Dikirim dari Studio Jakarta Selatan</span>
                 </p>
                 <p className="flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5 text-[#7a1212]" />
-                  <span>hello@levanastudio.id</span>
-                </p>
-                <p className="flex items-center gap-1.5">
-                  <MessageCircle className="h-3.5 w-3.5 text-[#7a1212]" />
-                  <span>Bantuan Pesanan: +62 812-8900-1190</span>
+                  <MessageCircle className="h-3.5 w-3.5 text-brand" />
+                  <span>Bantuan pesanan: DM Instagram @levanastudio.co</span>
                 </p>
               </div>
 
-              <div className="w-full space-y-2 rounded-xl border border-[#f0e6da] bg-[#fbf7f2] p-4 text-xs sm:w-80">
-                <div className="flex justify-between text-[#523f36]">
+              <div className="w-full space-y-2 rounded-xl border border-line bg-subtle p-4 text-xs sm:w-80">
+                <div className="flex justify-between text-ink-2">
                   <span>Subtotal Produk</span>
-                  <span className="font-semibold text-[#241712]">
+                  <span className="font-semibold text-ink">
                     {formatRupiah(invoice.subtotal)}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#523f36]">
+                <div className="flex justify-between text-ink-2">
                   <span>Ongkos Kirim ({invoice.courier})</span>
-                  <span className="font-semibold text-[#241712]">
+                  <span className="font-semibold text-ink">
                     {formatRupiah(invoice.shippingCost)}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#7a1212]">
-                  <span>Diskon Voucher ({invoice.voucherCode})</span>
+                <div className="flex justify-between text-brand">
+                  <span>Diskon voucher{invoice.voucherCode ? ` (${invoice.voucherCode})` : ""}</span>
                   <span className="font-semibold">
                     -{formatRupiah(invoice.discountAmount)}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#523f36]">
+                <div className="flex justify-between text-ink-2">
                   <span>Biaya Layanan</span>
-                  <span className="font-semibold text-[#241712]">
+                  <span className="font-semibold text-ink">
                     {formatRupiah(invoice.serviceFee)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between border-t border-[#e7dcd0] pt-2.5 text-sm font-bold text-[#241712]">
+                <div className="flex items-center justify-between border-t border-line pt-2.5 text-sm font-semibold text-ink">
                   <span>Total Pembayaran</span>
-                  <span className="text-[#7a1212]">
+                  <span className="text-brand">
                     {formatRupiah(invoice.totalAmount)}
                   </span>
                 </div>
@@ -499,13 +494,13 @@ function CustomerOrderInvoiceContent(): React.JSX.Element {
             </div>
 
             {/* Catatan Kaki Faktur */}
-            <div className="mt-6 border-t border-[#f0e6da] pt-4 text-center text-[10px] text-[#8c776b]">
+            <div className="mt-6 border-t border-line pt-4 text-center text-2xs text-ink-2">
               Terima kasih telah berbelanja di Levana Studio. Faktur ini
               merupakan bukti transaksi sah yang diterbitkan secara digital.
             </div>
           </article>
         )}
-      </main>
+      </div>
     </div>
   );
 }
@@ -514,7 +509,7 @@ export default function CustomerOrderInvoicePage(): React.JSX.Element {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#f7f1ea] px-4 py-12 text-center text-xs text-[#7c6a60]">
+        <div className="min-h-screen bg-subtle px-4 py-12 text-center text-xs text-ink-2">
           Memuat halaman faktur...
         </div>
       }

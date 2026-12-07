@@ -1,4 +1,5 @@
 "use client";
+import { uploadProductImage, validateImageFile } from "@/lib/productImageUpload";
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,10 +15,6 @@ import {
   Trash2,
   Save,
   Send,
-  Bold,
-  Italic,
-  List,
-  Link2,
   Star,
 } from "lucide-react";
 
@@ -234,22 +231,28 @@ function FormProdukContent() {
     setFormResetKey((k) => k + 1);
   };
 
+  const [uploadingPhotos, setUploadingPhotos] = useState(0);
+
+  // Photos are resized in the browser and uploaded to Supabase Storage;
+  // the product row only keeps the URL (see lib/productImageUpload.ts).
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!fileList) return;
-    const remainingSlots = Math.max(0, 5 - photos.length);
-    const filesToRead = Array.from(fileList).slice(0, remainingSlots);
+    const remainingSlots = Math.max(0, 5 - photos.length - uploadingPhotos);
+    const all = Array.from(fileList);
+    const rejected = all.find((file) => validateImageFile(file));
+    if (rejected) setErrorMsg(`${rejected.name}: ${validateImageFile(rejected)}`);
+    const filesToRead = all.filter((file) => !validateImageFile(file)).slice(0, remainingSlots);
 
-    filesToRead.forEach((file) => {
-      if (!file.type.startsWith("image/")) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setPhotos((prev) =>
-            prev.length < 5 ? [...prev, reader.result as string] : prev
-          );
-        }
-      };
-      reader.readAsDataURL(file);
+    filesToRead.forEach(async (file) => {
+      setUploadingPhotos((n) => n + 1);
+      try {
+        const url = await uploadProductImage(file);
+        setPhotos((prev) => (prev.length < 5 ? [...prev, url] : prev));
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Gagal memproses foto.");
+      } finally {
+        setUploadingPhotos((n) => n - 1);
+      }
     });
   };
 
@@ -296,7 +299,7 @@ function FormProdukContent() {
   const handleSaveOrPublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productName.trim()) {
-      setErrorMsg("Nama produk wajib diisi.");
+      setErrorMsg("Judul produk wajib diisi.");
       return;
     }
 
@@ -462,7 +465,7 @@ function FormProdukContent() {
 
   if (loadingInitial) {
     return (
-      <div className="mx-auto max-w-5xl py-12 text-center text-xs text-[#6d5a4c]">
+      <div className="mx-auto max-w-5xl py-12 text-center text-xs text-ink-2">
         Memuat data produk...
       </div>
     );
@@ -475,16 +478,16 @@ function FormProdukContent() {
       className="mx-auto max-w-5xl space-y-5 pb-10"
     >
       <div>
-        <p className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+        <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
           PRODUK /{" "}
-          <span className="text-[#800a0a]">
+          <span className="text-brand">
             {isEditing ? "EDIT PRODUK" : "TAMBAH PRODUK BARU"}
           </span>
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-bold text-[#231914]">
+        <h1 className="mt-1 font-serif text-3xl text-ink font-medium">
           {isEditing ? "Edit Produk" : "Tambah Produk Baru"}
         </h1>
-        <p className="mt-1 text-xs text-[#6d5a4c]">
+        <p className="mt-1 text-xs text-ink-2">
           {isOwner
             ? isEditing
               ? "Ubah detail & harga produk yang diperlukan lalu klik Simpan Perubahan."
@@ -494,25 +497,22 @@ function FormProdukContent() {
       </div>
 
       {/* 1. Informasi Utama Produk */}
-      <section className="space-y-4 rounded-xl border border-[#eee3d9] bg-white p-6">
-        <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6">
+        <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-[#800a0a]" />
-            <h2 className="font-serif text-base font-bold text-[#231914]">
+            <FileText className="h-4 w-4 text-brand" />
+            <h2 className="text-base font-medium text-ink">
               Informasi Utama Produk
             </h2>
           </div>
-          <span className="rounded bg-[#f6eee5] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
-            KATALOG REGULER
-          </span>
         </div>
 
         <div>
           <div className="flex items-center justify-between text-xs">
-            <label className="font-semibold text-[#2d221b]">
-              NAMA PRODUK <span className="text-[#800a0a]">*</span>
+            <label className="font-semibold text-ink">
+              JUDUL PRODUK <span className="text-brand">*</span>
             </label>
-            <span className="text-[10px] font-medium text-[#897a70]">
+            <span className="text-2xs font-medium text-ink-3">
               {productName.length} / 100 KARAKTER
             </span>
           </div>
@@ -522,109 +522,47 @@ function FormProdukContent() {
             maxLength={100}
             value={productName}
             onChange={(e) => setProductName(e.target.value)}
-            placeholder="Contoh: Levana Mini Pashmina Silk Touch"
-            className="mt-1.5 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3.5 py-2.5 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
+            placeholder="Contoh: Mini Pashmina Sage Lembut"
+            className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 mt-1.5 w-full px-3.5 text-ink"
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label className="block text-xs font-semibold text-[#2d221b]">
-              WARNA PRODUK (INPUT MANUAL)
-            </label>
-            <input
-              type="text"
-              value={colorNameInput}
-              onChange={(e) => setColorNameInput(e.target.value)}
-              placeholder="Contoh: Espresso / Sage / Burgundy"
-              className="mt-1.5 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3.5 py-2.5 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-[#2d221b]">
-              BAHAN / MATERIAL SPESIFIKASI
-            </label>
-            <input
-              type="text"
-              value={materialSpec}
-              onChange={(e) => setMaterialSpec(e.target.value)}
-              placeholder="Micro-modal Silk Blend (Breathable & Lightweight)"
-              className="mt-1.5 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3.5 py-2.5 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label className="block text-xs font-semibold text-[#2d221b]">
-              LABEL BADGE DI HALAMAN SHOP
-            </label>
-            <select
-              value={shopBadge}
-              onChange={(e) => setShopBadge(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3.5 py-2.5 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
-            >
-              <option value="TERBARU">TERBARU</option>
-              <option value="PALING DIMINATI">PALING DIMINATI</option>
-              <option value="LEMBUT & MANIS">LEMBUT &amp; MANIS</option>
-              <option value="ESENSIAL NETRAL">ESENSIAL NETRAL</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-[#2d221b]">
-              KELOMPOK TONE WARNA SHOP
-            </label>
-            <select
-              value={toneGroup}
-              onChange={(e) => setToneGroup(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3.5 py-2.5 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
-            >
-              <option value="WARM TONE">WARM TONE</option>
-              <option value="COOL TONE">COOL TONE</option>
-              <option value="NETRAL / EARTHY">NETRAL / EARTHY</option>
-            </select>
-          </div>
-        </div>
-
         <div>
-          <label className="block text-xs font-semibold text-[#2d221b]">
-            DESKRIPSI NARASI EDITORIAL
-          </label>
-          <div className="mt-1.5 overflow-hidden rounded-lg border border-[#e6dcd1] bg-[#fdfaf7]">
-            <div className="flex items-center gap-3 border-b border-[#eee3d9] bg-[#faf4ee] px-3 py-2 text-[#57443c]">
-              <Bold className="h-3.5 w-3.5" />
-              <Italic className="h-3.5 w-3.5" />
-              <List className="h-3.5 w-3.5" />
-              <Link2 className="h-3.5 w-3.5" />
-            </div>
-            <textarea
-              rows={4}
-              value={editorialDesc}
-              onChange={(e) => setEditorialDesc(e.target.value)}
-              placeholder="Tuliskan narasi produk, detail bahan, dan keunggulan pemakaian..."
-              className="w-full bg-transparent p-3.5 text-xs text-[#231914] outline-none"
-            />
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="product-desc" className="font-semibold text-ink">
+              DESKRIPSI PRODUK
+            </label>
+            <span className="text-2xs font-medium text-ink-3">
+              {editorialDesc.length} / 600 KARAKTER
+            </span>
           </div>
+          <textarea
+            id="product-desc"
+            rows={6}
+            maxLength={600}
+            value={editorialDesc}
+            onChange={(e) => setEditorialDesc(e.target.value)}
+            placeholder="Ceritakan warna, bahan, dan kapan produk ini paling pas dipakai. Teks ini tampil di halaman produk."
+            className="input mt-1.5 min-h-36 resize-y text-sm"
+          />
         </div>
       </section>
 
       {/* 2. Galeri Foto Produk */}
-      <section className="space-y-4 rounded-xl border border-[#eee3d9] bg-white p-6">
-        <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6">
+        <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2">
-            <ImagePlus className="h-4 w-4 text-[#800a0a]" />
-            <h2 className="font-serif text-base font-bold text-[#231914]">
+            <ImagePlus className="h-4 w-4 text-brand" />
+            <h2 className="text-base font-medium text-ink">
               Galeri Foto Produk
             </h2>
           </div>
-          <span className="rounded-md bg-[#f5ebe0] px-2.5 py-1 text-[11px] font-bold text-[#800a0a]">
-            {photos.length} / 5 Foto Terpasang
+          <span className="rounded-md bg-subtle px-2.5 py-1 text-xs font-semibold text-brand">
+            {uploadingPhotos > 0 ? `Mengunggah ${uploadingPhotos} foto…` : `${photos.length} / 5 Foto Terpasang`}
           </span>
         </div>
 
-        <p className="text-xs text-[#6d5a4c]">
+        <p className="text-xs text-ink-2">
           Unggah hingga 5 foto editorial beresolusi tinggi (Format PNG, JPG,
           WEBP; maks 5MB per file).
         </p>
@@ -642,21 +580,21 @@ function FormProdukContent() {
           }}
           className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
             isDragging
-              ? "border-[#800a0a] bg-[#fff5f5]"
-              : "border-[#e6dcd1] bg-[#fdfaf7] hover:border-[#800a0a]"
+              ? "border-brand bg-brand-soft"
+              : "border-line bg-surface hover:border-brand"
           }`}
         >
-          <ImagePlus className="h-6 w-6 text-[#800a0a]" />
-          <p className="mt-2 text-xs font-bold text-[#231914]">
+          <ImagePlus className="h-6 w-6 text-brand" />
+          <p className="mt-2 text-xs font-semibold text-ink">
             Tarik &amp; lepas file foto editorial ke sini
           </p>
-          <p className="mt-0.5 text-[11px] text-[#7c6d63]">
+          <p className="mt-0.5 text-xs text-ink-2">
             atau{" "}
-            <span className="font-semibold text-[#800a0a] underline">
+            <span className="font-semibold text-brand underline">
               jelajahi penyimpanan komputer
             </span>
           </p>
-          <p className="mt-1 text-[10px] text-[#9c8e83]">
+          <p className="mt-1 text-2xs text-ink-3">
             Rasio gambar yang disarankan 3:4 dengan pencahayaan soft studio
             lookbook
           </p>
@@ -664,7 +602,10 @@ function FormProdukContent() {
             type="file"
             accept="image/png,image/jpeg,image/webp"
             multiple
-            onChange={(e) => handleFilesSelected(e.target.files)}
+            onChange={(e) => {
+              handleFilesSelected(e.target.files);
+              e.target.value = "";
+            }}
             className="hidden"
           />
         </label>
@@ -674,7 +615,7 @@ function FormProdukContent() {
             {photos.map((src, idx) => (
               <div
                 key={idx}
-                className="group relative overflow-hidden rounded-xl border border-[#eee3d9] bg-[#fdfaf7]"
+                className="group relative overflow-hidden rounded-xl border border-line bg-surface"
               >
                 <div className="relative aspect-[3/4] w-full">
                   <img
@@ -683,7 +624,7 @@ function FormProdukContent() {
                     className="h-full w-full object-cover"
                   />
                   {idx === 0 && (
-                    <span className="absolute top-2 left-2 rounded bg-[#800a0a] px-2 py-0.5 text-[10px] font-bold text-white">
+                    <span className="absolute top-2 left-2 rounded bg-brand px-2 py-0.5 text-2xs font-semibold text-white">
                       Sampul Utama
                     </span>
                   )}
@@ -692,7 +633,7 @@ function FormProdukContent() {
                     onClick={() =>
                       setPhotos((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="absolute top-2 right-2 rounded-md bg-white/90 p-1 text-red-700 shadow hover:bg-white"
+                    className="absolute top-2 right-2 rounded-md bg-surface/90 p-1 text-danger shadow hover:bg-surface"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -702,7 +643,7 @@ function FormProdukContent() {
                   <button
                     type="button"
                     onClick={() => handleSetPrimaryPhoto(idx)}
-                    className="flex w-full items-center justify-center gap-1 border-t border-[#f3ebe2] bg-white py-1.5 text-[10px] font-semibold text-[#57443c] hover:bg-[#faf6f0] hover:text-[#800a0a]"
+                    className="flex w-full items-center justify-center gap-1 border-t border-line bg-surface py-1.5 text-2xs font-semibold text-ink-2 hover:bg-subtle hover:text-brand"
                   >
                     <Star className="h-3 w-3" />
                     <span>Jadikan Utama</span>
@@ -715,11 +656,11 @@ function FormProdukContent() {
       </section>
 
       {/* 3. Varian, SKU & Stok Fisik */}
-      <section className="space-y-4 rounded-xl border border-[#eee3d9] bg-white p-6">
-        <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6">
+        <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2">
-            <Boxes className="h-4 w-4 text-[#800a0a]" />
-            <h2 className="font-serif text-base font-bold text-[#231914]">
+            <Boxes className="h-4 w-4 text-brand" />
+            <h2 className="text-base font-medium text-ink">
               Varian, SKU &amp; Stok Fisik
             </h2>
           </div>
@@ -731,21 +672,21 @@ function FormProdukContent() {
             value={varColorInput}
             onChange={(e) => setVarColorInput(e.target.value)}
             title="Pilih warna varian"
-            className="h-9 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] p-1 sm:col-span-1"
+            className="h-9 w-full rounded-lg border border-line bg-surface p-1 sm:col-span-1"
           />
           <input
             type="text"
             value={varNameInput}
             onChange={(e) => setVarNameInput(e.target.value)}
             placeholder="Nama varian / warna (cth: Burgundy Velvet)"
-            className="rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 text-xs outline-none focus:border-[#800a0a] sm:col-span-4"
+            className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 px-3 sm:col-span-4"
           />
           <input
             type="text"
             value={varSkuInput}
             onChange={(e) => setVarSkuInput(e.target.value)}
             placeholder="Kode SKU (cth: LS-MPS-BRG-01)"
-            className="rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 font-mono text-xs outline-none focus:border-[#800a0a] sm:col-span-3"
+            className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 px-3 num sm:col-span-3"
           />
           {isOwner && (
             <input
@@ -754,7 +695,7 @@ function FormProdukContent() {
               value={varPriceInput}
               onChange={(e) => setVarPriceInput(e.target.value)}
               placeholder="Harga (Rp)"
-              className="rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 text-xs outline-none focus:border-[#800a0a] sm:col-span-2"
+              className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 px-3 sm:col-span-2"
             />
           )}
           <div
@@ -768,12 +709,12 @@ function FormProdukContent() {
               value={varStockInput}
               onChange={(e) => setVarStockInput(e.target.value)}
               placeholder="Stok"
-              className="w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-2.5 py-2 text-xs outline-none focus:border-[#800a0a]"
+              className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full px-2.5"
             />
             <button
               type="button"
               onClick={handleAddVariantRow}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#800a0a] px-2.5 py-2 text-xs font-semibold text-[#800a0a] hover:bg-[#fff5f5]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand px-2.5 py-2 text-xs font-semibold text-brand hover:bg-brand-soft"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Tambah</span>
@@ -784,7 +725,7 @@ function FormProdukContent() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-left text-xs">
             <thead>
-              <tr className="border-b border-[#f3ebe2] text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <tr className="border-b border-line text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 <th className="py-2.5 pr-3">VARIAN / WARNA</th>
                 <th className="px-3 py-2.5">KODE SKU</th>
                 {isOwner && <th className="px-3 py-2.5">HARGA JUAL</th>}
@@ -798,7 +739,7 @@ function FormProdukContent() {
                 <tr>
                   <td
                     colSpan={isOwner ? 6 : 5}
-                    className="py-6 text-center text-xs text-[#897a70]"
+                    className="py-6 text-center text-xs text-ink-3"
                   >
                     Belum ada varian ditambahkan. Isi baris di atas lalu klik{" "}
                     <strong>+ Tambah</strong>.
@@ -806,8 +747,8 @@ function FormProdukContent() {
                 </tr>
               ) : (
                 variants.map((v) => (
-                  <tr key={v.id} className="border-b border-[#f7f2ec]">
-                    <td className="py-3 pr-3 font-semibold text-[#231914]">
+                  <tr key={v.id} className="border-b border-line">
+                    <td className="py-3 pr-3 font-semibold text-ink">
                       <span className="inline-flex items-center gap-2">
                         <span
                           className="h-2.5 w-2.5 rounded-full"
@@ -816,19 +757,19 @@ function FormProdukContent() {
                         <span>{v.variantName}</span>
                       </span>
                     </td>
-                    <td className="px-3 py-3 font-mono text-[11px] text-[#57443c]">
+                    <td className="px-3 py-3 num text-xs text-ink-2">
                       {v.sku}
                     </td>
                     {isOwner && (
-                      <td className="px-3 py-3 font-semibold text-[#231914]">
+                      <td className="px-3 py-3 font-semibold text-ink">
                         {formatRupiah(v.price)}
                       </td>
                     )}
-                    <td className="px-3 py-3 font-semibold text-[#231914]">
+                    <td className="px-3 py-3 font-semibold text-ink">
                       {v.stock} pcs
                     </td>
                     <td className="px-3 py-3">
-                      <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <span className="rounded bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
                         {v.status}
                       </span>
                     </td>
@@ -836,7 +777,7 @@ function FormProdukContent() {
                       <button
                         type="button"
                         onClick={() => handleRemoveVariant(v.id)}
-                        className="rounded p-1 text-[#7c6d63] hover:bg-red-50 hover:text-red-700"
+                        className="rounded p-1 text-ink-2 hover:bg-danger-soft hover:text-danger"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -850,83 +791,83 @@ function FormProdukContent() {
       </section>
 
       {/* 4. Logistik & Perawatan Kain */}
-      <section className="space-y-4 rounded-xl border border-[#eee3d9] bg-white p-6">
-        <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6">
+        <div className="flex items-center justify-between border-b border-line pb-3">
           <div className="flex items-center gap-2">
-            <Truck className="h-4 w-4 text-[#800a0a]" />
-            <h2 className="font-serif text-base font-bold text-[#231914]">
+            <Truck className="h-4 w-4 text-brand" />
+            <h2 className="text-base font-medium text-ink">
               Logistik &amp; Perawatan Kain
             </h2>
           </div>
-          <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+          <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
             KALKULASI EKSPEDISI
           </span>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-[#2d221b]">
-              BERAT SATUAN KEMASAN <span className="text-[#800a0a]">*</span>
+            <label className="block text-xs font-semibold text-ink">
+              BERAT SATUAN KEMASAN <span className="text-brand">*</span>
             </label>
-            <div className="mt-1.5 flex items-center rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2">
+            <div className="mt-1.5 flex items-center rounded-lg border border-line bg-surface px-3 py-2">
               <input
                 type="number"
                 min={0}
                 value={weightGram}
                 onChange={(e) => setWeightGram(e.target.value)}
-                className="w-full bg-transparent text-xs text-[#231914] outline-none"
+                className="w-full bg-transparent text-xs text-ink outline-none"
               />
-              <span className="text-[11px] text-[#897a70]">gram</span>
+              <span className="text-xs text-ink-3">gram</span>
             </div>
-            <p className="mt-1 text-[10px] text-[#897a70]">
+            <p className="mt-1 text-2xs text-ink-3">
               Digunakan untuk kalkulasi berat pengiriman ekspedisi.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#2d221b]">
+            <label className="block text-xs font-semibold text-ink">
               DIMENSI BOX PAKET (P × L × T)
             </label>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
-              <div className="flex items-center justify-between rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-2.5 py-2">
+              <div className="flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-2">
                 <input
                   type="number"
                   min={0}
                   value={boxLength}
                   onChange={(e) => setBoxLength(e.target.value)}
-                  className="w-full bg-transparent text-xs text-[#231914] outline-none"
+                  className="w-full bg-transparent text-xs text-ink outline-none"
                 />
-                <span className="text-[10px] text-[#897a70]">cm</span>
+                <span className="text-2xs text-ink-3">cm</span>
               </div>
-              <div className="flex items-center justify-between rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-2.5 py-2">
+              <div className="flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-2">
                 <input
                   type="number"
                   min={0}
                   value={boxWidth}
                   onChange={(e) => setBoxWidth(e.target.value)}
-                  className="w-full bg-transparent text-xs text-[#231914] outline-none"
+                  className="w-full bg-transparent text-xs text-ink outline-none"
                 />
-                <span className="text-[10px] text-[#897a70]">cm</span>
+                <span className="text-2xs text-ink-3">cm</span>
               </div>
-              <div className="flex items-center justify-between rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-2.5 py-2">
+              <div className="flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-2">
                 <input
                   type="number"
                   min={0}
                   value={boxHeight}
                   onChange={(e) => setBoxHeight(e.target.value)}
-                  className="w-full bg-transparent text-xs text-[#231914] outline-none"
+                  className="w-full bg-transparent text-xs text-ink outline-none"
                 />
-                <span className="text-[10px] text-[#897a70]">cm</span>
+                <span className="text-2xs text-ink-3">cm</span>
               </div>
             </div>
-            <p className="mt-1 text-[10px] text-[#897a70]">
+            <p className="mt-1 text-2xs text-ink-3">
               Ukuran kemasan box / envelope produk
             </p>
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#2d221b]">
+          <label className="block text-xs font-semibold text-ink">
             PANDUAN PERAWATAN (TERCETAK DI TAG &amp; HALAMAN PRODUK)
           </label>
           <textarea
@@ -934,33 +875,33 @@ function FormProdukContent() {
             value={careGuide}
             onChange={(e) => setCareGuide(e.target.value)}
             placeholder="Contoh: Cuci lembut dengan tangan menggunakan detergen cair ringan..."
-            className="mt-1.5 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] p-3.5 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
+            className="py-2.5 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 mt-1.5 w-full p-3.5 text-ink"
           />
         </div>
       </section>
 
       {errorMsg && (
-        <p className="rounded-lg bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+        <p className="rounded-lg bg-danger-soft px-4 py-2.5 text-xs font-medium text-danger">
           {errorMsg}
         </p>
       )}
 
-      <div className="flex items-center justify-between border-t border-[#eee3d9] pt-4">
+      <div className="flex items-center justify-between border-t border-line pt-4">
         <button
           type="button"
           onClick={() => {
             resetAllForm();
             router.push("/admin/kelola-produk");
           }}
-          className="text-xs font-medium text-[#6d5a4c] underline hover:text-[#231914]"
+          className="text-xs font-medium text-ink-2 underline hover:text-ink"
         >
           Batal &amp; Kembali ke Daftar Produk
         </button>
 
         <button
           type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#800a0a] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#640707] disabled:opacity-60"
+          disabled={submitting || uploadingPhotos > 0}
+          className="btn-primary"
         >
           {isEditing ? (
             <Save className="h-3.5 w-3.5" />
@@ -987,7 +928,7 @@ export default function TambahProdukBaruPage() {
     <AdminLayout>
       <Suspense
         fallback={
-          <div className="mx-auto max-w-5xl py-12 text-center text-xs text-[#6d5a4c]">
+          <div className="mx-auto max-w-5xl py-12 text-center text-xs text-ink-2">
             Memuat halaman produk...
           </div>
         }

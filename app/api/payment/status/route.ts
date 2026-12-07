@@ -6,20 +6,25 @@ import {
   getKomerceConfig,
   markOrderPaid,
   markPaymentExpired,
+  toOrderCode,
 } from "@/lib/komercePayment";
+import { verifyPayment } from "@/lib/server/orderSecurity";
 
 // GET /api/payment/status?payment_id=...&order_id=LS-2026-1234&provider=payment|qrisly
 // Batas Payment API: 1 permintaan per 3 detik per payment_id.
 export async function GET(req: NextRequest) {
-  const paymentId = (req.nextUrl.searchParams.get("payment_id") || "").trim();
-  const orderId = (req.nextUrl.searchParams.get("order_id") || "").trim();
+  const paymentId = (req.nextUrl.searchParams.get("payment_id") || "").trim().slice(0, 120);
+  const orderId = (req.nextUrl.searchParams.get("order_id") || "").trim().slice(0, 40);
+  const token = (req.nextUrl.searchParams.get("token") || "").trim().slice(0, 200);
   const provider =
     req.nextUrl.searchParams.get("provider") === "qrisly" ? "qrisly" : "payment";
-  if (!paymentId) {
-    return NextResponse.json(
-      { error: "payment_id wajib diisi" },
-      { status: 400 }
-    );
+  if (!paymentId || !orderId) {
+    return NextResponse.json({ error: "payment_id dan order_id wajib diisi" }, { status: 400 });
+  }
+  // The payment id must be the one the server issued for THIS order (signed at creation),
+  // otherwise someone could "pay" their order with another order's paid payment id.
+  if (!verifyPayment(token, provider, paymentId, toOrderCode(orderId))) {
+    return NextResponse.json({ error: "Token pembayaran tidak valid", status: "PENDING" }, { status: 403 });
   }
 
   const cfg = getKomerceConfig();

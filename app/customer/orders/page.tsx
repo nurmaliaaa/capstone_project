@@ -1,5 +1,6 @@
 "use client";
 
+import { statusLabel } from "@/lib/ui/status";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,6 +27,10 @@ import {
   Clock,
   X,
 } from "lucide-react";
+
+import PublicLayout from "@/components/public/PublicLayout";
+import { Breadcrumb } from "@/components/public/ui";
+import AccountSidebar from "@/components/public/AccountSidebar";
 
 type OrderListItem = {
   id: string;
@@ -87,16 +92,6 @@ function formatDateTimeId(iso: string) {
   });
 }
 
-function formatDateOnlyId(iso: string) {
-  if (!iso) return "-";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
 
 function normalizeStatusCategory(
   status: string,
@@ -114,12 +109,18 @@ function normalizeStatusCategory(
   if (s === "shipped" || s === "dikirim" || s === "in_transit") {
     return "shipped";
   }
+  // New orders from checkout are status "pending" + payment "Menunggu Pembayaran"
+  const paid = /lunas|paid|dibayar|settle/.test(p);
   if (
-    s === "unpaid" ||
-    s === "pending_payment" ||
-    p === "belum bayar" ||
-    p === "unpaid" ||
-    p === "pending"
+    !paid &&
+    (s === "pending" ||
+      s === "unpaid" ||
+      s === "pending_payment" ||
+      s === "waiting_payment" ||
+      p === "belum bayar" ||
+      p === "unpaid" ||
+      p === "pending" ||
+      p.startsWith("menunggu"))
   ) {
     return "unpaid";
   }
@@ -131,31 +132,31 @@ function getOrderHeaderBadge(
 ) {
   if (category === "shipped") {
     return {
-      label: "DALAM PENGIRIMAN",
-      className: "bg-[#fef6e6] text-amber-800",
+      label: "Dikirim",
+      className: "badge-info",
     };
   }
   if (category === "delivered") {
     return {
-      label: "SELESAI",
-      className: "bg-[#f3f0ec] text-[#523f36]",
+      label: "Selesai",
+      className: "badge-success",
     };
   }
   if (category === "cancelled") {
     return {
-      label: "DIBATALKAN",
-      className: "bg-[#fdecec] text-[#7a1212]",
+      label: "Dibatalkan",
+      className: "badge-danger",
     };
   }
   if (category === "unpaid") {
     return {
-      label: "BELUM BAYAR",
-      className: "bg-[#fef6e6] text-amber-800",
+      label: "Menunggu pembayaran",
+      className: "badge-warning",
     };
   }
   return {
-    label: "SEDANG DIKEMAS",
-    className: "bg-[#f9e7e7] text-[#7a1212]",
+    label: "Dikemas",
+    className: "badge-info",
   };
 }
 
@@ -178,13 +179,6 @@ function CustomerOrdersInner(): React.JSX.Element {
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(
     null
   );
-  const [reviewOrderTarget, setReviewOrderTarget] =
-    useState<CustomerOrderCard | null>(null);
-  const [reviewRating, setReviewRating] = useState<number>(5);
-  const [reviewText, setReviewText] = useState<string>("");
-  const [reviewSavedNotice, setReviewSavedNotice] = useState<string | null>(
-    null
-  );
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -204,7 +198,7 @@ function CustomerOrdersInner(): React.JSX.Element {
       const authUser = sessionData?.session?.user;
 
       if (!authUser) {
-        router.replace("/auth");
+        router.replace(`/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
 
@@ -214,7 +208,7 @@ function CustomerOrdersInner(): React.JSX.Element {
 
       const { data: profileRow } = await supabase
         .from("profiles")
-        .select("name, email, avatar_url, role")
+        .select("*")
         .eq("id", authUser.id)
         .maybeSingle();
 
@@ -369,16 +363,16 @@ function CustomerOrdersInner(): React.JSX.Element {
             createdAt: String(rec.created_at || new Date().toISOString()),
             status: String(rec.status || "processing"),
             statusSubtext: String(
-              rec.status_subtext || "Pesanan sedang diproses"
+              rec.status_subtext || ""
             ),
             paymentStatus: String(rec.payment_status || "Lunas"),
             paymentMethod: String(rec.payment_method || "QRIS Dinamis"),
             courierName: String(
-              rec.courier_name || rec.courier || "JNE Reguler"
+              rec.courier_name || rec.courier || "Kurir"
             ),
             trackingCode: trackingVal,
             shippingEta: String(
-              rec.shipping_eta || rec.courier_eta || "Estimasi 2–3 hari kerja"
+              rec.shipping_eta || rec.courier_eta || ""
             ),
             customerName: String(rec.customer_name || resolvedName),
             shippingAddress: String(rec.shipping_address || "-"),
@@ -460,12 +454,12 @@ function CustomerOrdersInner(): React.JSX.Element {
                   ),
                   status: String(rec.status || "processing"),
                   statusSubtext: String(
-                    rec.status_subtext || "Pesanan sedang diproses"
+                    rec.status_subtext || ""
                   ),
                   paymentStatus: String(rec.payment_status || "Lunas"),
                   paymentMethod: String(rec.payment_method || "QRIS Dinamis"),
                   courierName: String(
-                    rec.courier_name || rec.courier || "JNE Reguler"
+                    rec.courier_name || rec.courier || "Kurir"
                   ),
                   trackingCode: String(
                     rec.tracking_number || rec.tracking_code || ""
@@ -473,7 +467,7 @@ function CustomerOrdersInner(): React.JSX.Element {
                   shippingEta: String(
                     rec.shipping_eta ||
                       rec.courier_eta ||
-                      "Estimasi 2–3 hari kerja"
+                      ""
                   ),
                   customerName: String(rec.customer_name || resolvedName),
                   shippingAddress: String(rec.shipping_address || "-"),
@@ -508,22 +502,17 @@ function CustomerOrdersInner(): React.JSX.Element {
     const nextSubtext = "Pesanan telah diterima oleh pembeli";
 
     if (isValidUuid(ord.id)) {
-      await supabase
-        .from("orders")
-        .update({
-          status: "delivered",
-          status_subtext: nextSubtext,
-        })
-        .eq("id", ord.id);
-
-      await supabase
-        .from("shippings")
-        .update({
-          shipping_status: "Diterima",
-          delivered_date: nowIso,
-          updated_at: nowIso,
-        })
-        .eq("order_id", ord.id);
+      // confirmed on the server (customers have no write access to orders)
+      const { data: sess } = await supabase.auth.getSession();
+      const res = await fetch("/api/orders/received", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess?.session?.access_token || ""}` },
+        body: JSON.stringify({ orderId: ord.id }),
+      });
+      if (!res.ok) {
+        setConfirmingOrderId(null);
+        return;
+      }
     }
 
     if (typeof window !== "undefined" && userId) {
@@ -615,33 +604,6 @@ function CustomerOrdersInner(): React.JSX.Element {
     router.push("/customer/cart");
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reviewOrderTarget) return;
-    if (typeof window !== "undefined") {
-      try {
-        const key = `levana_reviews_${reviewOrderTarget.id}`;
-        window.localStorage.setItem(
-          key,
-          JSON.stringify({
-            orderCode: reviewOrderTarget.orderCode,
-            rating: reviewRating,
-            comment: reviewText.trim(),
-            savedAt: new Date().toISOString(),
-          })
-        );
-      } catch {
-        // abaikan
-      }
-    }
-    setReviewSavedNotice(
-      `Ulasan (${reviewRating}★) untuk pesanan ${reviewOrderTarget.orderCode} berhasil disimpan.`
-    );
-    setReviewOrderTarget(null);
-    setReviewText("");
-    setReviewRating(5);
-  };
-
   const handleLogout = async () => {
     setMenuOpen(false);
     await supabase.auth.signOut();
@@ -718,252 +680,29 @@ function CustomerOrdersInner(): React.JSX.Element {
     ];
 
   return (
-    <div className="min-h-screen bg-[#f7f1ea] text-[#241712]">
-      {/* Top Announcement Bar */}
-      <div className="bg-[#7a1212] px-4 py-1.5 text-center text-[10px] font-semibold tracking-wider text-[#fdf7f2] uppercase">
-        PENGIRIMAN CEPAT SE-INDONESIA • DISKON 10% ORDER PERTAMA: KODE
-        &lsquo;HELLOMINI&rsquo;
-      </div>
+    <PublicLayout>
+      <div className="text-ink">
 
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#e8ddd0] bg-[#fbf7f2]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link href="/customer/dashboard" className="leading-none">
-            <span className="font-serif text-lg font-bold tracking-wide text-[#7a1212]">
-              LEVANA
-            </span>
-            <span className="ml-1 text-[10px] font-semibold tracking-widest text-[#8c776b] uppercase">
-              - STUDIO
-            </span>
-          </Link>
-
-          <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-wider text-[#523f36] uppercase md:flex">
-            <Link href="/customer/dashboard" className="hover:text-[#7a1212]">
-              BERANDA
-            </Link>
-            <Link href="/shop" className="hover:text-[#7a1212]">
-              BELANJA
-            </Link>
-            <Link href="/style" className="hover:text-[#7a1212]">
-              INSPIRASI GAYA
-            </Link>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              PANDUAN
-            </Link>
-            <Link href="/about" className="hover:text-[#7a1212]">
-              TENTANG KAMI
-            </Link>
-          </nav>
-
-          <div
-            ref={profileRef}
-            className="relative flex items-center gap-2.5 text-[#46342c]"
-          >
-            <Link
-              href="/shop"
-              aria-label="Cari produk"
-              className="rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <Search className="h-4 w-4 text-[#241712]" />
-            </Link>
-
-            <Link
-              href="/customer/cart"
-              aria-label="Keranjang belanja"
-              className="relative rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <ShoppingBag className="h-4 w-4 text-[#241712]" />
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#7a1212] px-1 text-[9px] font-bold text-white">
-                {cartQty}
-              </span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-expanded={menuOpen}
-              className="inline-flex items-center gap-2.5 rounded-full border border-[#dfd2c3] bg-white py-1 pr-3 pl-1.5 text-left transition hover:border-[#7a1212]"
-            >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={fullName}
-                  className="h-7 w-7 rounded-full object-cover"
-                />
-              ) : (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7a1212] text-[10px] font-bold tracking-wide text-white">
-                  {initials}
-                </span>
-              )}
-              <span className="hidden leading-tight sm:block">
-                <span className="block text-[11px] font-bold text-[#241712]">
-                  Hi, {firstName}
-                </span>
-                <span className="block text-[10px] text-[#8c776b]">
-                  Member Levana
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-[#523f36] transition-transform ${
-                  menuOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {menuOpen && (
-              <div className="absolute top-full right-0 z-40 mt-2 w-60 overflow-hidden rounded-2xl border border-[#e7dcd0] bg-white shadow-lg">
-                <div className="border-b border-[#f0e6da] px-4 py-3">
-                  <p className="truncate text-xs font-bold text-[#241712]">
-                    {fullName}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-[#8c776b]">
-                    {email || "member@levanastudio.id"}
-                  </p>
-                </div>
-
-                <div className="divide-y divide-[#f5ede3] text-xs">
-                  <Link
-                    href="/customer/profile"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2.5 text-[#3b2a22] transition hover:bg-[#fbf7f2]"
-                  >
-                    <User className="h-4 w-4 text-[#7a1212]" />
-                    <span>Profil Saya</span>
-                  </Link>
-
-                  <Link
-                    href="/customer/orders"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2.5 text-[#3b2a22] transition hover:bg-[#fbf7f2]"
-                  >
-                    <ClipboardList className="h-4 w-4 text-[#7a1212]" />
-                    <span>Pesanan Saya</span>
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left font-semibold text-[#7a1212] transition hover:bg-[#fff8f8]"
-                  >
-                    <LogOut className="h-4 w-4 text-[#7a1212]" />
-                    <span>Log Out</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-14 sm:px-6">
+      <div className="container-page pt-6 pb-20">
         {/* Breadcrumb */}
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold tracking-wider text-[#8c776b] uppercase">
-          <Link href="/customer/dashboard" className="hover:text-[#7a1212]">
-            BERANDA
-          </Link>
-          <span>/</span>
-          <Link href="/customer/profile" className="hover:text-[#7a1212]">
-            AKUN SAYA
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-[#7a1212]">PESANAN SAYA</span>
-        </div>
+        <Breadcrumb items={[{ label: "Beranda", href: "/" }, { label: "Akun saya", href: "/customer/profile" }, { label: "Pesanan saya" }]} />
 
-        {reviewSavedNotice && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-[#e8f3ec] px-4 py-2.5 text-xs text-emerald-900">
-            <span>{reviewSavedNotice}</span>
-            <button
-              type="button"
-              onClick={() => setReviewSavedNotice(null)}
-              className="text-emerald-800 hover:text-emerald-950"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
 
         <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Sidebar */}
-          <aside className="space-y-4 lg:col-span-3">
-            <div className="rounded-2xl border border-[#e7dcd0] bg-white p-4">
-              <div className="flex items-center gap-3">
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={fullName}
-                    className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                  />
-                ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f3e6dc] font-serif text-sm font-bold text-[#7a1212]">
-                    {initials}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="truncate font-serif text-sm font-bold text-[#241712]">
-                    {fullName}
-                  </p>
-                  <p className="truncate text-[11px] text-[#7c6a60]">
-                    {email || "member@levanastudio.id"}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-3">
-                <span className="inline-block rounded bg-[#f5ece2] px-2 py-0.5 text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                  SILVER TIER MEMBER
-                </span>
-              </div>
-            </div>
-
-            <nav className="overflow-hidden rounded-2xl border border-[#e7dcd0] bg-white text-xs">
-              <Link
-                href="/customer/profile"
-                className="flex items-center justify-between border-b border-[#f3eae0] px-4 py-3 text-[#46342c] transition hover:bg-[#fbf7f2]"
-              >
-                <span className="flex items-center gap-2.5">
-                  <User className="h-3.5 w-3.5 text-[#8c776b]" />
-                  <span>Akun Saya</span>
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[#a89588]" />
-              </Link>
-
-              <Link
-                href="/customer/orders"
-                className="flex items-center justify-between border-b border-[#f3eae0] bg-[#7a1212] px-4 py-3 font-semibold text-white"
-              >
-                <span className="flex items-center gap-2.5">
-                  <ShoppingBag className="h-3.5 w-3.5 text-white" />
-                  <span>Pesanan Saya</span>
-                </span>
-                <span className="rounded-full bg-[#992626] px-2 py-0.5 text-[9px] font-bold text-white">
-                  {activeOrdersCount > 0 ? `${activeOrdersCount} AKTIF` : "0 AKTIF"}
-                </span>
-              </Link>
-
-              <Link
-                href="/customer/wishlist"
-                className="flex items-center justify-between px-4 py-3 text-[#46342c] transition hover:bg-[#fbf7f2]"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Heart className="h-3.5 w-3.5 text-[#8c776b]" />
-                  <span>Wishlist</span>
-                </span>
-                <span className="text-[11px] text-[#8c776b]">4</span>
-              </Link>
-            </nav>
-          </aside>
+          <AccountSidebar className="lg:col-span-3" />
 
           {/* Main Column */}
           <div className="space-y-4 lg:col-span-9">
             {/* Search & Status Tabs Bar */}
-            <section className="rounded-2xl border border-[#e7dcd0] bg-white p-4">
+            <section className="rounded-2xl border border-line bg-surface p-4">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8a7e]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari No. Resi / Produk.."
-                  className="w-full rounded-xl border border-[#e7dcd0] bg-[#fbf7f2] py-2 pr-3.5 pl-9 text-xs text-[#241712] placeholder-[#9c8a7e] outline-none focus:border-[#7a1212]"
+                  className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3.5 pl-9 text-ink"
                 />
               </div>
 
@@ -975,10 +714,10 @@ function CustomerOrdersInner(): React.JSX.Element {
                       key={t.key}
                       type="button"
                       onClick={() => setActiveTab(t.key)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                         isActive
-                          ? "bg-[#7a1212] text-white"
-                          : "border border-[#ede3d7] bg-[#fbf7f2] text-[#523f36] hover:border-[#cbb9a7]"
+                          ? "bg-brand text-white"
+                          : "border border-line bg-subtle text-ink-2 hover:border-line-strong"
                       }`}
                     >
                       <span>
@@ -987,7 +726,7 @@ function CustomerOrdersInner(): React.JSX.Element {
                       {t.dot && (
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
-                            isActive ? "bg-amber-300" : "bg-[#7a1212]"
+                            isActive ? "bg-warning-soft" : "bg-brand"
                           }`}
                         />
                       )}
@@ -999,23 +738,23 @@ function CustomerOrdersInner(): React.JSX.Element {
 
             {/* Orders List */}
             {loading ? (
-              <div className="rounded-2xl border border-[#e7dcd0] bg-white p-10 text-center text-xs text-[#7c6a60]">
-                Memuat daftar pesanan Anda...
+              <div className="rounded-2xl border border-line bg-surface p-10 text-center text-xs text-ink-2">
+                Memuat daftar pesananmu…
               </div>
             ) : filteredOrders.length === 0 ? (
-              <div className="rounded-2xl border border-[#e7dcd0] bg-white p-10 text-center">
-                <p className="font-serif text-lg font-bold text-[#241712]">
+              <div className="rounded-2xl border border-line bg-surface p-10 text-center">
+                <p className="text-lg font-medium text-ink">
                   Belum ada pesanan yang cocok
                 </p>
-                <p className="mt-1 text-xs text-[#6b584e]">
+                <p className="mt-1 text-xs text-ink-2">
                   Coba ubah filter tab status, hapus kata kunci pencarian, atau
                   mulai belanja koleksi Mini Pashmina Levana Studio.
                 </p>
                 <Link
                   href="/shop"
-                  className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#7a1212] px-5 py-2.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#5e0d0d]"
+                  className="btn-primary btn-sm mt-4"
                 >
-                  BELANJA SEKARANG
+                  Belanja sekarang
                 </Link>
               </div>
             ) : (
@@ -1036,37 +775,35 @@ function CustomerOrdersInner(): React.JSX.Element {
                   return (
                     <article
                       key={ord.id}
-                      className="rounded-2xl border border-[#e7dcd0] bg-white p-5"
+                      className="rounded-2xl border border-line bg-surface p-5"
                     >
                       {/* Top Meta Line */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f2e8dc] pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-serif text-sm font-bold text-[#7a1212]">
+                          <span className="text-sm font-medium text-brand">
                             {ord.orderCode}
                           </span>
                           <span
-                            className={`rounded px-2 py-0.5 text-[9px] font-bold tracking-wider uppercase ${headerBadge.className}`}
+                            className={headerBadge.className}
                           >
-                            {cat === "shipped" || cat === "delivered"
-                              ? `• ${headerBadge.label}`
-                              : headerBadge.label}
+                            {headerBadge.label}
                           </span>
-                          <span className="text-[11px] text-[#7c6a60]">
+                          <span className="text-xs text-ink-2">
                             • {formatDateTimeId(ord.createdAt)} WIB
                           </span>
                         </div>
 
-                        <p className="text-[11px] text-[#6b584e]">
+                        <p className="text-xs text-ink-2">
                           Metode:{" "}
-                          <strong className="font-semibold text-[#241712]">
+                          <strong className="font-semibold text-ink">
                             {ord.paymentMethod}
                           </strong>{" "}
-                          ({ord.paymentStatus})
+                          ({statusLabel(ord.paymentStatus)})
                         </p>
                       </div>
 
                       {/* Items Rows */}
-                      <div className="divide-y divide-[#f5ede3]">
+                      <div className="divide-y divide-line">
                         {ord.items.map((it) => (
                           <div
                             key={it.id}
@@ -1078,24 +815,23 @@ function CustomerOrdersInner(): React.JSX.Element {
                                   it.imageUrl || "/images/product-burgundy.png"
                                 }
                                 alt={it.productName}
-                                className="h-16 w-14 shrink-0 rounded-lg border border-[#e7dcd0] bg-[#fbf7f2] object-cover"
+                                className="h-16 w-14 shrink-0 rounded-lg border border-line bg-subtle object-cover"
                               />
                               <div>
-                                <p className="font-serif text-xs font-bold text-[#241712] sm:text-sm">
+                                <p className="text-xs font-medium text-ink sm:text-sm">
                                   {it.productName}
                                 </p>
-                                <p className="mt-0.5 text-[10px] text-[#7c6a60]">
+                                <p className="mt-0.5 text-2xs text-ink-2">
                                   {it.specText || "Ukuran: 160×65 cm"} •{" "}
                                   {it.quantity} pcs • {formatRupiah(it.price)}
                                 </p>
-                                <p className="text-[10px] text-[#8c776b]">
-                                  Bahan: Micro-Modal Silk Touch •{" "}
-                                  {it.variantName}
+                                <p className="text-2xs text-ink-2">
+                                  100% Micro-Modal
                                 </p>
                               </div>
                             </div>
 
-                            <span className="shrink-0 font-serif text-xs font-bold text-[#241712] sm:text-sm">
+                            <span className="shrink-0 text-xs font-medium text-ink sm:text-sm">
                               {formatRupiah(it.price * it.quantity)}
                             </span>
                           </div>
@@ -1104,15 +840,15 @@ function CustomerOrdersInner(): React.JSX.Element {
 
                       {/* Tracking / Delivery Summary Box */}
                       {isActiveShippingOrProcessing ? (
-                        <div className="mt-1 flex flex-col justify-between gap-2 rounded-xl border border-[#f0e6da] bg-[#fbf7f2] px-4 py-3 sm:flex-row sm:items-center">
+                        <div className="mt-1 flex flex-col justify-between gap-2 rounded-xl border border-line bg-subtle px-4 py-3 sm:flex-row sm:items-center">
                           <div className="flex items-start gap-2.5">
-                            <Truck className="mt-0.5 h-4 w-4 shrink-0 text-[#7a1212]" />
-                            <div className="text-[11px]">
-                              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#241712]">
+                            <Truck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                            <div className="text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
                                 <span>{ord.courierName}:</span>
-                                <span className="font-mono font-bold text-[#241712]">
+                                <span className="num font-semibold text-ink">
                                   {ord.trackingCode ||
-                                    "MENUNGGU RESI KURIR"}
+                                    "Resi belum tersedia"}
                                 </span>
                                 {ord.trackingCode && (
                                   <button
@@ -1124,37 +860,45 @@ function CustomerOrdersInner(): React.JSX.Element {
                                       )
                                     }
                                     title="Salin nomor resi"
-                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] text-[#7a1212] hover:bg-[#f3e6dc]"
+                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-2xs text-brand hover:bg-subtle"
                                   >
                                     {copiedTrackingId === ord.id ? (
-                                      <Check className="h-3 w-3 text-emerald-700" />
+                                      <Check className="h-3 w-3 text-success" />
                                     ) : (
                                       <Copy className="h-3 w-3" />
                                     )}
                                   </button>
                                 )}
                               </div>
-                              <p className="mt-0.5 text-[#6b584e]">
-                                {ord.statusSubtext} •{" "}
-                                <strong className="font-semibold text-[#7a1212]">
-                                  {ord.shippingEta}
-                                </strong>
+                              <p className="mt-0.5 text-ink-2">
+                                {ord.statusSubtext ||
+                                  (cat === "unpaid"
+                                    ? "Menunggu pembayaran"
+                                    : cat === "processing"
+                                    ? "Sedang dikemas di studio"
+                                    : "Dalam perjalanan")}
+                                {ord.shippingEta && cat !== "unpaid" && (
+                                  <>
+                                    {" "}•{" "}
+                                    <strong className="font-semibold text-brand">{ord.shippingEta}</strong>
+                                  </>
+                                )}
                               </p>
                             </div>
                           </div>
 
                           <div className="text-left sm:text-right">
-                            <span className="block text-[10px] text-[#7c6a60]">
+                            <span className="block text-2xs text-ink-2">
                               Total Tagihan ({totalQty} Barang):
                             </span>
-                            <span className="font-serif text-base font-bold text-[#7a1212]">
+                            <span className="text-base font-medium text-brand">
                               {formatRupiah(ord.totalAmount)}
                             </span>
                           </div>
                         </div>
                       ) : (
-                        <div className="mt-1 flex flex-col justify-between gap-2 rounded-xl border border-[#f0e6da] bg-[#fbf7f2] px-4 py-3 sm:flex-row sm:items-center">
-                          <div className="text-[11px] text-[#6b584e]">
+                        <div className="mt-1 flex flex-col justify-between gap-2 rounded-xl border border-line bg-subtle px-4 py-3 sm:flex-row sm:items-center">
+                          <div className="text-xs text-ink-2">
                             <p>
                               Total Tagihan (Termasuk Ongkir{" "}
                               {formatRupiah(ord.shippingCost)})
@@ -1162,13 +906,11 @@ function CustomerOrdersInner(): React.JSX.Element {
                             <p className="mt-0.5">
                               {cat === "cancelled"
                                 ? "Pesanan dibatalkan sebelum pengiriman."
-                                : `Paket diterima oleh: ${
-                                    ord.customerName || fullName
-                                  } pada ${formatDateOnlyId(ord.createdAt)}`}
+                                : "Pesanan selesai. Terima kasih sudah belanja di Levana!"}
                             </p>
                           </div>
 
-                          <span className="font-serif text-base font-bold text-[#241712]">
+                          <span className="text-base font-medium text-ink">
                             {formatRupiah(ord.totalAmount)}
                           </span>
                         </div>
@@ -1176,21 +918,48 @@ function CustomerOrdersInner(): React.JSX.Element {
 
                       {/* Footer Action Bar */}
                       <div className="mt-3.5 flex flex-col justify-between gap-3 pt-1 sm:flex-row sm:items-center">
-                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#7a1212]">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-brand">
                           {isActiveShippingOrProcessing ? (
                             <>
                               <Clock className="h-3.5 w-3.5" />
-                              <span>Rentang pengiriman: 14:00 - 17:00 WIB</span>
+                              <span>
+                                {cat === "unpaid"
+                                  ? "Selesaikan pembayaran agar pesanan diproses"
+                                  : cat === "processing"
+                                  ? "Sedang dikemas — resi muncul setelah paket diserahkan ke kurir"
+                                  : "Paket sedang dalam perjalanan"}
+                              </span>
                             </>
                           ) : (
-                            <span className="text-[#8c776b]">
+                            <span className="text-ink-2">
                               No. Pesanan {ord.orderCode}
                             </span>
                           )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          {isActiveShippingOrProcessing ? (
+                          {cat === "unpaid" ? (
+                            <>
+                              <Link
+                                href={`/customer/pay/${encodeURIComponent(ord.orderCode.replace(/^#/, ""))}`}
+                                className="btn-primary btn-sm"
+                              >
+                                Bayar sekarang
+                              </Link>
+                              <Link
+                                href={`/customer/orders/${encodeURIComponent(ord.id)}`}
+                                className="btn-secondary btn-sm"
+                              >
+                                Lihat rincian
+                              </Link>
+                              <Link
+                                href={`/customer/orders/${encodeURIComponent(ord.id)}/cancel`}
+                                className="btn-ghost btn-sm"
+                              >
+                                Batalkan
+                              </Link>
+                            </>
+                          ) : cat === "shipped" ? (
                             <>
                               <button
                                 type="button"
@@ -1198,13 +967,13 @@ function CustomerOrdersInner(): React.JSX.Element {
                                 onClick={() =>
                                   handleConfirmPackageReceived(ord)
                                 }
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#7a1212] px-3 py-1.5 text-[10px] font-bold tracking-wider text-white uppercase transition hover:bg-[#5e0d0d] disabled:opacity-60"
+                                className="btn-primary btn-sm"
                               >
                                 <CheckCircle2 className="h-3 w-3" />
                                 <span>
                                   {confirmingOrderId === ord.id
-                                    ? "MENYIMPAN..."
-                                    : "PAKET DITERIMA"}
+                                    ? "Menyimpan…"
+                                    : "Paket diterima"}
                                 </span>
                               </button>
 
@@ -1212,19 +981,29 @@ function CustomerOrdersInner(): React.JSX.Element {
                                 href={`/customer/orders/${encodeURIComponent(
                                   ord.id
                                 )}`}
-                                className="inline-flex items-center rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#241712] uppercase transition hover:border-[#7a1212] hover:text-[#7a1212]"
+                                className="btn-secondary btn-sm"
                               >
-                                LIHAT RINCIAN
+                                Lihat rincian
                               </Link>
 
                               <Link
                                 href={`/customer/orders/${encodeURIComponent(
                                   ord.id
                                 )}`}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#241712] uppercase transition hover:border-[#7a1212] hover:text-[#7a1212]"
+                                className="btn-secondary btn-sm"
                               >
-                                <FileText className="h-3 w-3 text-[#7a1212]" />
-                                <span>FAKTUR</span>
+                                <FileText className="h-3 w-3 text-brand" />
+                                <span>Faktur</span>
+                              </Link>
+                            </>
+                          ) : cat === "processing" ? (
+                            <>
+                              <span className="self-center text-xs text-ink-3">Menunggu resi dari penjual</span>
+                              <Link
+                                href={`/customer/orders/${encodeURIComponent(ord.id)}`}
+                                className="btn-secondary btn-sm"
+                              >
+                                Lihat rincian
                               </Link>
                             </>
                           ) : (
@@ -1232,44 +1011,29 @@ function CustomerOrdersInner(): React.JSX.Element {
                               <button
                                 type="button"
                                 onClick={() => handleBuyAgainOrder(ord)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#7a1212] px-3 py-1.5 text-[10px] font-bold tracking-wider text-white uppercase transition hover:bg-[#5e0d0d]"
+                                className="btn-primary btn-sm"
                               >
                                 <RotateCcw className="h-3 w-3" />
-                                <span>BELI LAGI</span>
+                                <span>Beli lagi</span>
                               </button>
 
                               <Link
                                 href={`/customer/orders/${encodeURIComponent(
                                   ord.id
                                 )}`}
-                                className="inline-flex items-center rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#241712] uppercase transition hover:border-[#7a1212] hover:text-[#7a1212]"
+                                className="btn-secondary btn-sm"
                               >
-                                LIHAT RINCIAN
+                                Lihat rincian
                               </Link>
 
-                              {cat === "delivered" ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setReviewOrderTarget(ord);
-                                    setReviewRating(5);
-                                    setReviewText("");
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#241712] uppercase transition hover:border-[#7a1212] hover:text-[#7a1212]"
-                                >
-                                  <Star className="h-3 w-3 text-[#7a1212]" />
-                                  <span>TULIS ULASAN</span>
-                                </button>
-                              ) : (
                                 <Link
                                   href={`/customer/orders/${encodeURIComponent(
                                     ord.id
                                   )}`}
-                                  className="inline-flex items-center rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#241712] uppercase transition hover:border-[#7a1212] hover:text-[#7a1212]"
+                                  className="btn-secondary btn-sm"
                                 >
-                                  UNDUH INVOICE
+                                  Unduh invoice
                                 </Link>
-                              )}
                             </>
                           )}
                         </div>
@@ -1281,256 +1045,11 @@ function CustomerOrdersInner(): React.JSX.Element {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
-      {/* Review Modal */}
-      {reviewOrderTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <form
-            onSubmit={handleSubmitReview}
-            className="w-full max-w-md rounded-2xl border border-[#e7dcd0] bg-white p-5 shadow-xl"
-          >
-            <div className="flex items-center justify-between border-b border-[#f2e8dc] pb-3">
-              <h2 className="font-serif text-base font-bold text-[#241712]">
-                Tulis Ulasan — {reviewOrderTarget.orderCode}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setReviewOrderTarget(null)}
-                className="rounded-lg p-1 text-[#7c6a60] hover:bg-[#fbf7f2]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="mt-4">
-              <label className="block text-[10px] font-bold tracking-wider text-[#6b584e] uppercase">
-                PENILAIAN
-              </label>
-              <div className="mt-1.5 flex items-center gap-2">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() => setReviewRating(star)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${
-                      reviewRating >= star
-                        ? "border-[#7a1212] bg-[#7a1212] text-white"
-                        : "border-[#dfd2c3] bg-[#fbf7f2] text-[#523f36]"
-                    }`}
-                  >
-                    {star} ★
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3.5">
-              <label className="block text-[10px] font-bold tracking-wider text-[#6b584e] uppercase">
-                KOMENTAR PESANAN
-              </label>
-              <textarea
-                rows={3}
-                required
-                value={reviewText}
-                onChange={(e) => setReviewText(e.target.value)}
-                placeholder="Bagaimana kenyamanan bahan micro-modal dan pengiriman pesanan Anda?"
-                className="mt-1.5 w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] p-3 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
-              />
-            </div>
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setReviewOrderTarget(null)}
-                className="rounded-xl border border-[#dfd2c3] px-4 py-2 text-xs font-semibold text-[#523f36]"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="rounded-xl bg-[#7a1212] px-4 py-2 text-xs font-bold text-white uppercase hover:bg-[#5e0d0d]"
-              >
-                Kirim Ulasan
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Footer */}
-      <footer className="border-t border-[#e7dcd0] bg-[#fbf7f2] pt-10 pb-6 text-xs text-[#6b584e]">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:px-6 md:grid-cols-12">
-          <div className="space-y-2.5 md:col-span-4">
-            <p className="font-serif text-lg font-bold text-[#241712]">
-              Levana Studio
-            </p>
-            <p className="text-[9px] font-semibold tracking-wider text-[#8c776b] uppercase">
-              COMPLETE YOUR LOOK • LEVANA STUDIO
-            </p>
-            <p className="text-[11px] leading-relaxed">
-              Koleksi esensial hijab micro-modal ultra-ringan dengan kurasi
-              siluet presisi untuk keanggunan praktis dan kenyamanan aktif
-              harian mahasiswi.
-            </p>
-            <div className="space-y-1 pt-1 text-[11px]">
-              <p className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>Studio Jakarta Selatan, DKI Jakarta, Indonesia</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>hello@levanastudio.id</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <MessageCircle className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>WhatsApp Concierge: +62 812-8900-1190</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              BELANJA
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Mini Pashmina (160×65 cm)
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Katalog Lengkap
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Bahan Micro-Modal
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Cek Ketersediaan Varian
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              GAYA &amp; KOMUNITAS
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Inspirasi Gaya Kuliah
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Panduan Padu-Padan
-                </Link>
-              </li>
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Lookbook Kampus &amp; Kafe
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Komunitas #LevanaInStyle
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              PANDUAN &amp; BANTUAN
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Perawatan Kain
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Kebijakan Ongkos Kirim
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  FAQ &amp; Pertanyaan Umum
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Garansi 7 Hari Tukar Warna
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              AKUN &amp; TENTANG
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Cerita Brand
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Nilai &amp; Komitmen Studio
-                </Link>
-              </li>
-              <li>
-                <Link href="/customer/profile" className="hover:text-[#7a1212]">
-                  Profil Saya
-                </Link>
-              </li>
-              <li>
-                <Link href="/customer/orders" className="hover:text-[#7a1212]">
-                  Status Pesanan
-                </Link>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-8 flex max-w-6xl flex-col items-center justify-between gap-3 border-t border-[#e7dcd0] px-4 pt-4 text-[10px] text-[#8c776b] sm:flex-row sm:px-6">
-          <p>
-            © 2025 Levana Studio. Hak Cipta Dilindungi. Dibuat dengan bangga di
-            Jakarta.
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {["BCA", "MANDIRI", "QRIS", "GOPAY", "JNE", "SICEPAT"].map(
-              (badge) => (
-                <span
-                  key={badge}
-                  className="rounded border border-[#e7dcd0] bg-white px-2 py-0.5 text-[9px] font-bold text-[#523f36]"
-                >
-                  {badge}
-                </span>
-              )
-            )}
-          </div>
-          <div className="flex items-center gap-3 uppercase">
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              KEBIJAKAN PRIVASI
-            </Link>
-            <span>•</span>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              SYARAT &amp; KETENTUAN
-            </Link>
-          </div>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </PublicLayout>
   );
 }
 
@@ -1538,7 +1057,7 @@ export default function CustomerOrdersPage(): React.JSX.Element {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f7f1ea] text-xs text-[#6b584e]">
+        <div className="flex min-h-screen items-center justify-center bg-subtle text-xs text-ink-2">
           Memuat daftar pesanan...
         </div>
       }

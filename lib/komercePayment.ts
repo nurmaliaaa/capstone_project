@@ -40,6 +40,19 @@ export function getKomerceConfig() {
   };
 }
 
+/**
+ * Demo payments (no real money) — PAYMENT_DEMO_MODE=true and either:
+ *  • no gateway key configured, or
+ *  • the gateway points to the SANDBOX (QRISLY sandbox has no "simulate payment" feature).
+ * Never available when the gateway points to production.
+ */
+export function demoModeEnabled(): boolean {
+  if (process.env.PAYMENT_DEMO_MODE !== "true") return false;
+  const cfg = getKomerceConfig();
+  const hasGateway = Boolean(cfg.apiKey || (cfg.qrislyKey && cfg.qrislyQrisId));
+  return !hasGateway || cfg.baseUrl.includes("sandbox");
+}
+
 const asRec = (v: unknown): Rec =>
   v && typeof v === "object" ? (v as Rec) : {};
 

@@ -1,10 +1,12 @@
 "use client";
+import { statusLabel } from "@/lib/ui/status";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { useActiveAdmin, normalizeRoleValue } from "@/components/admin/Sidebar";
 import { supabase } from "@/lib/supabase";
+import { escapeLike } from "@/lib/escapeLike";
 import {
   Search,
   ChevronDown,
@@ -90,7 +92,6 @@ type CustomerRow = {
 
 type TableSectionMode = "keduanya" | "transaksi" | "registrasi";
 
-const SESSION_STORAGE_KEY = "levana_admin_session";
 
 function formatRupiah(amount: number) {
   const safe = amount ? Number(amount) : 0;
@@ -142,61 +143,22 @@ export default function ManajemenCustomerPage() {
     async function verifyAdminSession() {
       if (typeof window === "undefined") return;
 
+      // Access itself is enforced by AdminRouteGuard (AdminLayout). Here we only read
+      // the admin's role — by auth id first, then by email (same lookup as the guard).
       try {
         const { data: userData } = await supabase.auth.getUser();
         const authUser = userData?.user;
-        const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
-
-        if (!authUser || !raw) {
-          window.localStorage.removeItem(SESSION_STORAGE_KEY);
-          if (active) {
-            setStoredRole(null);
-            setSessionVerified(true);
+        let role: string | null = null;
+        if (authUser) {
+          const byId = await supabase.from("admins").select("role").eq("auth_user_id", authUser.id).maybeSingle();
+          role = byId.data?.role ?? null;
+          if (!role && authUser.email) {
+            const byEmail = await supabase.from("admins").select("role").ilike("email", escapeLike(authUser.email)).maybeSingle();
+            role = byEmail.data?.role ?? null;
           }
-          router.replace("/auth");
-          return;
         }
-
-        const parsed = JSON.parse(raw) as {
-          authUserId?: string;
-          email?: string;
-          role?: string;
-        };
-
-        const matchesAuthUser =
-          (parsed.authUserId && parsed.authUserId === authUser.id) ||
-          (parsed.email &&
-            authUser.email &&
-            parsed.email.toLowerCase() === authUser.email.toLowerCase());
-
-        if (!matchesAuthUser) {
-          window.localStorage.removeItem(SESSION_STORAGE_KEY);
-          if (active) {
-            setStoredRole(null);
-            setSessionVerified(true);
-          }
-          router.replace("/auth");
-          return;
-        }
-
-        const { data: adminRecord } = await supabase
-          .from("admins")
-          .select("role, status")
-          .eq("auth_user_id", authUser.id)
-          .maybeSingle();
-
-        if (!adminRecord) {
-          window.localStorage.removeItem(SESSION_STORAGE_KEY);
-          if (active) {
-            setStoredRole(null);
-            setSessionVerified(true);
-          }
-          router.replace("/customer/dashboard");
-          return;
-        }
-
         if (active) {
-          setStoredRole(normalizeRoleValue(adminRecord.role || parsed.role));
+          setStoredRole(role ? normalizeRoleValue(role) : null);
           setSessionVerified(true);
         }
       } catch {
@@ -536,31 +498,31 @@ export default function ManajemenCustomerPage() {
     const isTransaksi = mode === "transaksi";
 
     return (
-      <section className="overflow-hidden rounded-xl border border-[#eee3d9] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee3d9] bg-[#fdfaf7] px-5 py-3.5">
+      <section className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-5 py-3.5">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-serif text-lg font-bold text-[#231914]">
+              <h2 className="text-lg font-medium text-ink">
                 {title}
               </h2>
               <span
-                className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                className={`rounded-md px-2 py-0.5 text-2xs font-semibold ${
                   isTransaksi
-                    ? "border border-amber-200 bg-amber-50 text-amber-800"
-                    : "border border-sky-200 bg-sky-50 text-sky-800"
+                    ? "border border-warning/25 bg-warning-soft text-warning"
+                    : "border border-info/25 bg-info-soft text-info"
                 }`}
               >
                 {rows.length} Akun
               </span>
             </div>
-            <p className="text-[11px] text-[#7c6d63]">{subtitle}</p>
+            <p className="text-xs text-ink-2">{subtitle}</p>
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] text-left text-xs">
             <thead>
-              <tr className="border-b border-[#eee3d9] bg-[#fdfaf7]/70 text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <tr className="border-b border-line bg-surface/70 text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 <th className="px-4 py-3">CUSTOMER ID</th>
                 <th className="px-4 py-3">NAMA, KONTAK &amp; ALAMAT</th>
                 {isOwner && isTransaksi && (
@@ -578,7 +540,7 @@ export default function ManajemenCustomerPage() {
                 <tr>
                   <td
                     colSpan={isOwner && isTransaksi ? 6 : 5}
-                    className="py-10 text-center text-xs text-[#897a70]"
+                    className="py-10 text-center text-xs text-ink-3"
                   >
                     Memuat data customer...
                   </td>
@@ -587,7 +549,7 @@ export default function ManajemenCustomerPage() {
                 <tr>
                   <td
                     colSpan={isOwner && isTransaksi ? 6 : 5}
-                    className="py-10 text-center text-xs text-[#897a70]"
+                    className="py-10 text-center text-xs text-ink-3"
                   >
                     {isTransaksi
                       ? "Belum ada customer yang melakukan transaksi / checkout / refund."
@@ -601,31 +563,31 @@ export default function ManajemenCustomerPage() {
                   return (
                     <tr
                       key={c.key}
-                      className="border-b border-[#f3ebe2] last:border-0 hover:bg-[#fffaf7]"
+                      className="border-b border-line last:border-0 hover:bg-surface"
                     >
-                      <td className="px-4 py-3.5 font-mono text-[11px] font-semibold text-[#57443c]">
+                      <td className="px-4 py-3.5 num text-xs font-semibold text-ink-2">
                         <p>{c.code}</p>
                         {isTransaksi && (
-                          <p className="text-[10px] text-[#897a70]">
+                          <p className="text-2xs text-ink-3">
                             Order: {c.lastOrderCode}
                           </p>
                         )}
                       </td>
 
                       <td className="px-4 py-3.5">
-                        <p className="font-bold text-[#231914]">{c.name}</p>
-                        <p className="text-[11px] font-medium text-[#57443c]">
+                        <p className="font-semibold text-ink">{c.name}</p>
+                        <p className="text-xs font-medium text-ink-2">
                           {c.email !== "-" ? `${c.email} • ` : ""}
                           {c.phone}
                           {c.city !== "-" ? ` • ${c.city}` : ""}
                         </p>
                         {c.address !== "-" && (
-                          <p className="mt-0.5 line-clamp-2 max-w-xs text-[11px] text-[#7c6d63]">
+                          <p className="mt-0.5 line-clamp-2 max-w-xs text-xs text-ink-2">
                             {c.address}
                           </p>
                         )}
                         {c.hasRefundOrCancel && (
-                          <p className="mt-1 text-[10px] font-semibold text-rose-700">
+                          <p className="mt-1 text-2xs font-semibold text-danger">
                             Ada riwayat refund / pembatalan
                           </p>
                         )}
@@ -633,10 +595,10 @@ export default function ManajemenCustomerPage() {
 
                       {isOwner && isTransaksi && (
                         <td className="px-4 py-3.5">
-                          <p className="font-bold text-[#231914]">
+                          <p className="font-semibold text-ink">
                             {formatRupiah(c.totalSpent)}
                           </p>
-                          <p className="text-[11px] text-[#7c6d63]">
+                          <p className="text-xs text-ink-2">
                             {c.totalOrders}x Order/Checkout
                           </p>
                         </td>
@@ -646,32 +608,32 @@ export default function ManajemenCustomerPage() {
                         {isTransaksi && c.lastTracking ? (
                           <div className="space-y-1">
                             <div className="inline-flex items-center gap-1.5">
-                              <span className="rounded border border-[#e6dcd1] bg-[#fdfaf7] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#231914]">
+                              <span className="rounded border border-line bg-surface px-2 py-0.5 num text-xs font-semibold text-ink">
                                 {c.lastTracking}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleCopy(c.lastTracking)}
                                 title="Salin resi"
-                                className="rounded p-1 text-[#6d5a4c] hover:bg-[#f6eee5]"
+                                className="rounded p-1 text-ink-2 hover:bg-subtle"
                               >
                                 {copiedResi === c.lastTracking ? (
-                                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                                  <Check className="h-3.5 w-3.5 text-success" />
                                 ) : (
                                   <Copy className="h-3.5 w-3.5" />
                                 )}
                               </button>
                             </div>
-                            <p className="text-[10px] font-medium text-[#6d5a4c]">
+                            <p className="text-2xs font-medium text-ink-2">
                               {c.lastCourier} • {c.lastSubtext || c.lastStatus}
                             </p>
                           </div>
                         ) : isTransaksi ? (
-                          <span className="text-[11px] text-[#897a70]">
+                          <span className="text-xs text-ink-3">
                             Belum ada resi ({c.lastCourier}) • {c.lastStatus}
                           </span>
                         ) : (
-                          <span className="text-[11px] text-[#897a70]">
+                          <span className="text-xs text-ink-3">
                             Akun terdaftar • Belum pernah checkout / transaksi
                           </span>
                         )}
@@ -680,10 +642,10 @@ export default function ManajemenCustomerPage() {
                       {isOwner && (
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <span
-                            className={`rounded-md px-2.5 py-1 text-[10px] font-bold ${
+                            className={`rounded-md px-2.5 py-1 text-2xs font-semibold ${
                               c.isActive
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-stone-100 text-stone-600"
+                                ? "bg-success-soft text-success"
+                                : "bg-subtle text-ink-2"
                             }`}
                           >
                             {c.isActive ? "Aktif" : "Nonaktif"}
@@ -696,7 +658,7 @@ export default function ManajemenCustomerPage() {
                           {isTransaksi && c.lastTracking && (
                             <a
                               href="/tracking"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#800a0a] hover:bg-[#fff5f5]"
+                              className="btn-secondary btn-sm"
                             >
                               <Truck className="h-3.5 w-3.5" />
                               <span>Lacak Resi</span>
@@ -709,7 +671,7 @@ export default function ManajemenCustomerPage() {
                                 <button
                                   type="button"
                                   onClick={() => setSelectedCustomer(c)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#231914] hover:bg-[#faf6f0]"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
                                 >
                                   <History className="h-3.5 w-3.5" />
                                   <span>Riwayat</span>
@@ -720,10 +682,10 @@ export default function ManajemenCustomerPage() {
                                 type="button"
                                 disabled={isUpdating}
                                 onClick={() => handleToggleCustomerActive(c)}
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${
                                   c.isActive
-                                    ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                    ? "border-danger/25 bg-danger-soft text-danger hover:bg-danger-soft"
+                                    : "border-success/25 bg-success-soft text-success hover:bg-success-soft"
                                 }`}
                               >
                                 {c.isActive ? (
@@ -758,14 +720,14 @@ export default function ManajemenCustomerPage() {
       <div className="min-w-0 space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+            <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
               MANAJEMEN CUSTOMER /{" "}
-              <span className="text-[#800a0a]">DAFTAR PELANGGAN</span>
+              <span className="text-brand">DAFTAR PELANGGAN</span>
             </p>
-            <h1 className="mt-1 font-serif text-3xl font-bold text-[#231914]">
+            <h1 className="mt-1 font-serif text-3xl text-ink font-medium">
               Manajemen Customer
             </h1>
-            <p className="mt-1 text-xs text-[#6d5a4c]">
+            <p className="mt-1 text-xs text-ink-2">
               {isOwner
                 ? "Dipisah menjadi dua tabel dalam satu halaman: Pernah Transaksi/Checkout/Refund dan Hanya Registrasi."
                 : "Lihat daftar pelanggan berdasarkan riwayat transaksi/pengiriman dan pendaftaran akun."}
@@ -774,8 +736,8 @@ export default function ManajemenCustomerPage() {
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {!isOwner && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6dcd1] bg-white px-3 py-2 text-[11px] font-semibold text-[#57423B]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#800a0a]" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-brand" />
                 <span>Mode Layanan &amp; Pengiriman (Staf)</span>
               </span>
             )}
@@ -783,7 +745,7 @@ export default function ManajemenCustomerPage() {
             <button
               type="button"
               onClick={loadCustomersData}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6dcd1] bg-white px-3.5 py-2 text-xs font-semibold text-[#231914] hover:bg-[#faf6f0]"
+              className="btn-secondary btn-sm"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Muat Ulang</span>
@@ -792,20 +754,20 @@ export default function ManajemenCustomerPage() {
         </div>
 
         {/* Filter & Dropdown Bagian Tabel */}
-        <section className="rounded-xl border border-[#eee3d9] bg-white p-4">
+        <section className="rounded-xl border border-line bg-surface p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div
               className={`relative ${
                 isOwner ? "md:col-span-5" : "md:col-span-8"
               }`}
             >
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#897a70]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama, email, nomor HP, alamat, kota, atau no. resi..."
-                className="w-full rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] py-2 pr-3 pl-9 text-xs text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3 pl-9 text-ink"
               />
             </div>
 
@@ -815,13 +777,13 @@ export default function ManajemenCustomerPage() {
                 onChange={(e) =>
                   setTableDropdown(e.target.value as TableSectionMode)
                 }
-                className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2 pr-8 pl-3 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-8 pl-3 font-medium text-ink"
               >
                 <option value="keduanya">Semua Kategori</option>
                 <option value="transaksi">Pernah Transaksi / Checkout</option>
                 <option value="registrasi">Hanya Registrasi</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             </div>
 
             <div className="relative md:col-span-2">
@@ -832,13 +794,13 @@ export default function ManajemenCustomerPage() {
                     e.target.value as "semua" | "aktif" | "nonaktif"
                   )
                 }
-                className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2 pr-8 pl-3 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-8 pl-3 font-medium text-ink"
               >
                 <option value="semua">Status: Semua</option>
                 <option value="aktif">Aktif</option>
                 <option value="nonaktif">Nonaktif</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             </div>
 
             {isOwner && (
@@ -846,13 +808,13 @@ export default function ManajemenCustomerPage() {
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2 pr-8 pl-3 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                  className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-8 pl-3 font-medium text-ink"
                 >
                   <option value="transaksi_terbanyak">Belanja Tertinggi</option>
                   <option value="order_terbanyak">Order Terbanyak</option>
                   <option value="terbaru">Terbaru</option>
                 </select>
-                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+                <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
               </div>
             )}
           </div>
@@ -880,13 +842,13 @@ export default function ManajemenCustomerPage() {
       {/* Modal Riwayat Transaksi Pelanggan (Khusus Owner) */}
       {isOwner && selectedCustomer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-[#eee3d9] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3.5">
+          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-line pb-3.5">
               <div>
-                <h2 className="font-serif text-lg font-bold text-[#231914]">
+                <h2 className="text-lg font-medium text-ink">
                   Riwayat Transaksi — {selectedCustomer.name}
                 </h2>
-                <p className="text-[11px] text-[#7c6d63]">
+                <p className="text-xs text-ink-2">
                   Total Belanja:{" "}
                   <strong>{formatRupiah(selectedCustomer.totalSpent)}</strong> (
                   {selectedCustomer.totalOrders}x order/checkout)
@@ -895,7 +857,7 @@ export default function ManajemenCustomerPage() {
               <button
                 type="button"
                 onClick={() => setSelectedCustomer(null)}
-                className="rounded-lg p-1 text-[#897a70] hover:bg-[#f6eee5]"
+                className="rounded-lg p-1 text-ink-3 hover:bg-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -903,7 +865,7 @@ export default function ManajemenCustomerPage() {
 
             <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto text-xs">
               {selectedCustomer.history.length === 0 ? (
-                <p className="rounded-xl border border-[#eee3d9] bg-[#fdfaf7] p-4 text-center text-[#7c6d63]">
+                <p className="rounded-xl border border-line bg-surface p-4 text-center text-ink-2">
                   Pelanggan ini baru melakukan registrasi dan belum pernah
                   checkout atau transaksi.
                 </p>
@@ -911,21 +873,21 @@ export default function ManajemenCustomerPage() {
                 selectedCustomer.history.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between rounded-xl border border-[#eee3d9] bg-[#fdfaf7] p-3"
+                    className="flex items-center justify-between rounded-xl border border-line bg-surface p-3"
                   >
                     <div>
-                      <p className="font-mono text-[11px] font-bold text-[#800a0a]">
+                      <p className="num text-xs font-semibold text-brand">
                         {item.orderCode} • {item.createdAt}
                       </p>
-                      <p className="mt-0.5 font-semibold text-[#231914]">
+                      <p className="mt-0.5 font-semibold text-ink">
                         {item.itemTitle}
                       </p>
-                      <p className="text-[11px] text-[#7c6d63]">
-                        Status: {item.status} (Bayar: {item.paymentStatus})
+                      <p className="text-xs text-ink-2">
+                        Status: {statusLabel(item.status)} (Bayar: {statusLabel(item.paymentStatus)})
                         {item.tracking ? ` • Resi: ${item.tracking}` : ""}
                       </p>
                     </div>
-                    <p className="font-bold text-[#231914]">
+                    <p className="font-semibold text-ink">
                       {formatRupiah(item.totalAmount)}
                     </p>
                   </div>

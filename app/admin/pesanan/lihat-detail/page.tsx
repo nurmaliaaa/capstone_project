@@ -1,4 +1,5 @@
 "use client";
+import { statusLabel } from "@/lib/ui/status";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -226,18 +227,18 @@ export default function LihatDetailPage(): React.JSX.Element {
         />
 
         {/* Drawer Detail Pesanan di Sisi Kanan */}
-        <aside className="fixed top-16 right-0 bottom-0 z-40 flex w-full max-w-[540px] flex-col justify-between border-l border-[#e8dfd3] bg-[#fdfaf7] shadow-2xl">
-          <div className="flex items-start justify-between border-b border-[#eee3d9] bg-white px-6 py-4">
+        <aside className="fixed top-16 right-0 bottom-0 z-40 flex w-full max-w-[540px] flex-col justify-between border-l border-line bg-surface shadow-2xl">
+          <div className="flex items-start justify-between border-b border-line bg-surface px-6 py-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <h2 className="font-serif text-xl font-bold text-[#2d221b]">
+                <h2 className="text-xl font-medium text-ink">
                   Detail Pesanan {activeOrder.orderCode}
                 </h2>
-                <span className="rounded bg-[#f3ece4] px-2 py-0.5 text-[10px] font-semibold text-[#57443c]">
+                <span className="rounded bg-subtle px-2 py-0.5 text-2xs font-semibold text-ink-2">
                   {activeOrder.serviceBadge}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-[#6d5a4c]">
+              <p className="mt-1 text-xs text-ink-2">
                 {activeOrder.customerName}
                 {activeOrder.customerRoleOrCampus
                   ? ` • ${activeOrder.customerRoleOrCampus}`
@@ -249,32 +250,32 @@ export default function LihatDetailPage(): React.JSX.Element {
               type="button"
               onClick={handleClose}
               aria-label="Tutup detail pesanan"
-              className="rounded-lg p-1.5 text-[#897a70] transition-colors hover:bg-[#f6eee5] hover:text-[#2d221b]"
+              className="rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#eee3d9] bg-[#faf4ec] p-4">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-subtle p-4">
               <div>
-                <p className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+                <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   STATUS PESANAN
                 </p>
-                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-sky-600" />
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-info-soft px-2.5 py-1 text-xs font-semibold text-info">
+                  <span className="h-1.5 w-1.5 rounded-full bg-info" />
                   {activeOrder.status === "Sedang dikemas"
                     ? "Diproses (Packing)"
-                    : activeOrder.status}
+                    : statusLabel(activeOrder.status)}
                 </span>
               </div>
 
               <div>
-                <p className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+                <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   STATUS PEMBAYARAN
                 </p>
-                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
                   {activeOrder.paymentStatus === "Berhasil"
                     ? `Lunas (${activeOrder.paymentMethod})`
                     : `Menunggu (${activeOrder.paymentMethod})`}
@@ -282,53 +283,53 @@ export default function LihatDetailPage(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#2d221b] uppercase">
-                <User className="h-3.5 w-3.5 text-[#800a0a]" />
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-caps text-ink uppercase">
+                <User className="h-3.5 w-3.5 text-brand" />
                 <span>INFORMASI PEMBELI &amp; PENGIRIMAN</span>
               </div>
 
-              <div className="mt-3 border-t border-[#f3ebe2] pt-3">
-                <p className="text-sm font-bold text-[#2d221b]">
+              <div className="mt-3 border-t border-line pt-3">
+                <p className="text-sm font-semibold text-ink">
                   {activeOrder.customerName}
                 </p>
                 {activeOrder.customerPhone && (
-                  <div className="mt-2 flex items-center gap-2 text-xs text-[#57443c]">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-[#897a70]" />
+                  <div className="mt-2 flex items-center gap-2 text-xs text-ink-2">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                     <span>{activeOrder.customerPhone}</span>
                   </div>
                 )}
-                <div className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-[#57443c]">
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#897a70]" />
+                <div className="mt-2 flex items-start gap-2 text-xs leading-relaxed text-ink-2">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
                   <span>{activeOrder.customerAddress}</span>
                 </div>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#2d221b] uppercase">
-                <Truck className="h-3.5 w-3.5 text-[#800a0a]" />
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-caps text-ink uppercase">
+                <Truck className="h-3.5 w-3.5 text-brand" />
                 <span>KURIR &amp; EKSPEDISI</span>
               </div>
 
-              <div className="mt-3 flex items-center justify-between rounded-lg bg-[#fdfaf7] p-3">
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-surface p-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-8 w-10 items-center justify-center rounded border border-[#e6dcd1] bg-white text-[11px] font-extrabold text-[#800a0a]">
+                  <span className="flex h-8 w-10 items-center justify-center rounded border border-line bg-surface text-xs font-semibold text-brand">
                     JNE
                   </span>
                   <div>
-                    <p className="text-xs font-bold text-[#2d221b]">
+                    <p className="text-xs font-semibold text-ink">
                       {activeOrder.courierName}
                     </p>
-                    <p className="text-[11px] text-[#897a70]">
+                    <p className="text-xs text-ink-3">
                       {activeOrder.courierEta}
                     </p>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <p className="text-[10px] text-[#897a70]">Ongkir:</p>
-                  <p className="text-xs font-bold text-[#2d221b]">
+                  <p className="text-2xs text-ink-3">Ongkir:</p>
+                  <p className="text-xs font-semibold text-ink">
                     {formatRupiah(activeOrder.shippingCost)}
                   </p>
                 </div>
@@ -337,7 +338,7 @@ export default function LihatDetailPage(): React.JSX.Element {
               <form onSubmit={handleSaveTracking} className="mt-3.5">
                 <label
                   htmlFor="resiInput"
-                  className="block text-[11px] font-semibold text-[#57443c]"
+                  className="block text-xs font-semibold text-ink-2"
                 >
                   Input / Perbarui Nomor Resi Kurir
                 </label>
@@ -351,19 +352,19 @@ export default function LihatDetailPage(): React.JSX.Element {
                       setSavedNotice(false);
                     }}
                     placeholder="Masukkan nomor resi..."
-                    className="flex-1 rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 font-mono text-xs text-[#2d221b] outline-none focus:border-[#800a0a]"
+                    className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 flex-1 px-3 num text-ink"
                   />
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="rounded-lg bg-[#800a0a] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#640707] disabled:opacity-60"
+                    className="btn-primary btn-sm"
                   >
                     {isSaving ? "Menyimpan..." : "Simpan & Update"}
                   </button>
                 </div>
 
                 {savedNotice && (
-                  <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-success">
                     <Check className="h-3.5 w-3.5" />
                     <span>Nomor resi berhasil diperbarui.</span>
                   </p>
@@ -371,19 +372,19 @@ export default function LihatDetailPage(): React.JSX.Element {
               </form>
             </div>
 
-            <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#2d221b] uppercase">
-                <Package className="h-3.5 w-3.5 text-[#800a0a]" />
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-caps text-ink uppercase">
+                <Package className="h-3.5 w-3.5 text-brand" />
                 <span>RINCIAN PRODUK &amp; PEMBAYARAN</span>
               </div>
 
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#f3ebe2] pt-3">
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
                 <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={activeOrder.itemImage}
                     alt={activeOrder.itemTitle}
-                    className="h-11 w-11 rounded-lg border border-[#eee3d9] bg-[#f6eee5] object-cover"
+                    className="h-11 w-11 rounded-lg border border-line bg-subtle object-cover"
                     onError={(e) => {
                       const img = e.currentTarget;
                       img.onerror = null;
@@ -391,27 +392,27 @@ export default function LihatDetailPage(): React.JSX.Element {
                     }}
                   />
                   <div>
-                    <p className="text-xs font-bold text-[#2d221b]">
+                    <p className="text-xs font-semibold text-ink">
                       {activeOrder.itemTitle}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#897a70]">
+                    <p className="mt-0.5 text-xs text-ink-3">
                       {activeOrder.itemMeta}
                     </p>
                   </div>
                 </div>
 
-                <p className="text-xs font-bold text-[#2d221b]">
+                <p className="text-xs font-semibold text-ink">
                   {formatRupiah(subtotal)}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-[#eee3d9] bg-white px-6 py-3.5">
+          <div className="flex items-center justify-between gap-3 border-t border-line bg-surface px-6 py-3.5">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-[#e6dcd1] bg-white px-4 py-2.5 text-xs font-semibold text-[#2d221b] transition-colors hover:bg-[#faf6f0]"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-subtle"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>Cetak Invoice PDF</span>
@@ -420,7 +421,7 @@ export default function LihatDetailPage(): React.JSX.Element {
             <button
               type="button"
               onClick={handleClose}
-              className="rounded-lg bg-[#800a0a] px-6 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#640707]"
+              className="btn-primary"
             >
               Tutup
             </button>

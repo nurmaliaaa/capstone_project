@@ -1,4 +1,5 @@
 "use client";
+import { statusLabel } from "@/lib/ui/status";
 
 import React, { useState, useEffect, useCallback } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -51,24 +52,24 @@ const SHIPPING_STATUS_STYLE: Record<
   { pill: string; dot: string; textColor: string }
 > = {
   "Perlu Resi": {
-    pill: "bg-amber-50 text-amber-800 border border-amber-200",
-    dot: "bg-amber-500",
-    textColor: "text-amber-800",
+    pill: "bg-warning-soft text-warning border border-warning/25",
+    dot: "bg-warning",
+    textColor: "text-warning",
   },
   "Dalam Perjalanan": {
-    pill: "bg-indigo-50 text-indigo-700 border border-indigo-200",
-    dot: "bg-indigo-600",
-    textColor: "text-indigo-700",
+    pill: "bg-info-soft text-info border border-info/25",
+    dot: "bg-info",
+    textColor: "text-info",
   },
   Terkirim: {
-    pill: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    dot: "bg-emerald-600",
-    textColor: "text-emerald-700",
+    pill: "bg-success-soft text-success border border-success/25",
+    dot: "bg-success",
+    textColor: "text-success",
   },
   Bermasalah: {
-    pill: "bg-red-50 text-red-700 border border-red-200",
-    dot: "bg-red-600",
-    textColor: "text-red-700",
+    pill: "bg-danger-soft text-danger border border-danger/25",
+    dot: "bg-danger",
+    textColor: "text-danger",
   },
 };
 
@@ -354,25 +355,25 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
       key: "Semua",
       label: `Semua Pengiriman (${totalShipments})`,
       count: totalShipments,
-      pillClass: "bg-white/20 text-white",
+      pillClass: "bg-surface/20 text-white",
     },
     {
       key: "Perlu Resi",
       label: "Perlu Resi",
       count: needResiCount,
-      pillClass: "bg-[#f3e6cc] text-[#8a6219]",
+      pillClass: "bg-warning-soft text-warning",
     },
     {
       key: "Dalam Perjalanan",
       label: "Dalam Perjalanan",
       count: inTransitCount,
-      pillClass: "bg-indigo-100 text-indigo-700",
+      pillClass: "bg-info-soft text-info",
     },
     {
       key: "Terkirim",
       label: "Terkirim",
       count: deliveredCount,
-      pillClass: "bg-emerald-100 text-emerald-700",
+      pillClass: "bg-success-soft text-success",
     },
   ];
 
@@ -380,14 +381,14 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
     <AdminLayout>
       <div className="space-y-5">
         <div>
-          <p className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+          <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
             PESANAN /{" "}
-            <span className="text-[#800a0a]">PENGIRIMAN (LOGISTIK)</span>
+            <span className="text-brand">PENGIRIMAN (LOGISTIK)</span>
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-bold text-[#2d221b]">
+          <h1 className="mt-1 font-serif text-3xl text-ink font-medium">
             Pengiriman (Logistik)
           </h1>
-          <p className="mt-1 text-xs text-[#6d5a4c]">
+          <p className="mt-1 text-xs text-ink-2">
             Kelola penugasan kurir, input nomor resi, dan pantau status
             pengiriman pesanan.
           </p>
@@ -395,88 +396,88 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
 
         {/* 4 Kartu Ringkasan Logistik */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+          <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase leading-snug">
+              <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase leading-snug">
                 TOTAL PAKET
                 <br />
                 LOGISTIK
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6eee5] text-[#800a0a]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-brand">
                 <Truck className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-xl font-medium text-ink">
               {totalShipments} Paket
             </p>
-            <p className="mt-1.5 text-[11px] text-[#6d5a4c]">
+            <p className="mt-1.5 text-xs text-ink-2">
               - Terhubung ke tabel orders
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#f5e3b3] bg-[#fffdf7] p-4">
+          <div className="card p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#9c7324] uppercase leading-snug">
+              <span className="label-caps leading-snug">
                 PERLU INPUT
                 <br />
                 NOMOR RESI
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fef3d6] text-[#b47b14]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <PackageCheck className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-xl font-medium text-ink">
               {needResiCount} Paket
             </p>
-            <p className="mt-1.5 text-[11px] text-[#9c7324]">
+            <p className="mt-1.5 text-xs text-warning">
               - Siap di-input resi kurir
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#dbe3fa] bg-[#fafbff] p-4">
+          <div className="card p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#4358b0] uppercase leading-snug">
+              <span className="label-caps leading-snug">
                 DALAM
                 <br />
                 PERJALANAN
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e8edfd] text-[#4358b0]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <Navigation className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-xl font-medium text-ink">
               {inTransitCount} Paket
             </p>
-            <p className="mt-1.5 text-[11px] text-[#4358b0]">
+            <p className="mt-1.5 text-xs text-info">
               - Sedang dalam rute ekspedisi
             </p>
           </div>
 
-          <div className="rounded-xl border border-emerald-200/80 bg-[#f9fdfb] p-4">
+          <div className="rounded-xl border border-success/80 bg-success-soft p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-emerald-800 uppercase leading-snug">
+              <span className="label-caps leading-snug">
                 TERKIRIM KE
                 <br />
                 CUSTOMER
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <CheckCircle2 className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-xl font-medium text-ink">
               {deliveredCount} Paket
             </p>
-            <p className="mt-1.5 text-[11px] text-emerald-700">
+            <p className="mt-1.5 text-xs text-success">
               - Diterima dengan baik
             </p>
           </div>
         </div>
 
         {/* Filter Bar + Tab Status */}
-        <section className="rounded-xl border border-[#eee3d9] bg-white p-4 space-y-3.5">
+        <section className="rounded-xl border border-line bg-surface p-4 space-y-3.5">
           <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#897a70]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-3" />
               <input
                 type="text"
                 value={searchQuery}
@@ -485,7 +486,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                   setPage(1);
                 }}
                 placeholder="Cari no. resi, kode pesanan (#LVN-...), nama customer, atau kota tujuan..."
-                className="w-full rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] py-2.5 pr-3.5 pl-10 text-xs text-[#2d221b] placeholder:text-[#9c8e83] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3.5 pl-10 text-ink"
               />
             </div>
 
@@ -496,7 +497,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                   setCourierFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2.5 pr-8 pl-3.5 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-8 pl-3.5 font-medium text-ink"
               >
                 <option value="Semua">Kurir: Semua</option>
                 <option value="JNE Reguler">JNE Reguler</option>
@@ -504,18 +505,18 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                 <option value="SiCepat Reguler">SiCepat Reguler</option>
                 <option value="J&T Reguler">J&amp;T Reguler</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             </div>
 
             <div className="relative md:w-52">
-              <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
               <select
                 value={dateRangeFilter}
                 onChange={(e) => {
                   setDateRangeFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2.5 pr-7 pl-9 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-7 pl-9 font-medium text-ink"
               >
                 <option value="Semua">Semua Tanggal</option>
                 <option value="7d">7 Hari Terakhir</option>
@@ -525,7 +526,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                 <option value="6m">6 Bulan Terakhir</option>
                 <option value="1y">1 Tahun Terakhir</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             </div>
           </div>
 
@@ -542,15 +543,15 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                   }}
                   className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                     isSelected
-                      ? "bg-[#800a0a] font-semibold text-white"
-                      : "bg-[#f8f3ed] text-[#4a3b32] hover:bg-[#efe6da]"
+                      ? "bg-brand font-semibold text-white"
+                      : "bg-subtle text-ink-2 hover:bg-subtle"
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tab.key !== "Semua" && (
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        isSelected ? "bg-white/20 text-white" : tab.pillClass
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold ${
+                        isSelected ? "bg-surface/20 text-white" : tab.pillClass
                       }`}
                     >
                       {tab.count}
@@ -563,11 +564,11 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
         </section>
 
         {/* Tabel Pengiriman */}
-        <section className="overflow-hidden rounded-xl border border-[#eee3d9] bg-white">
+        <section className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1060px] text-left text-xs">
               <thead>
-                <tr className="border-b border-[#eee3d9] bg-[#fdfaf7] text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+                <tr className="border-b border-line bg-surface text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   <th className="px-4 py-3.5">NO. &amp; PESANAN</th>
                   <th className="px-4 py-3.5">PENERIMA &amp; TUJUAN</th>
                   <th className="px-4 py-3.5">KURIR &amp; ONGKIR</th>
@@ -582,7 +583,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                   <tr>
                     <td
                       colSpan={6}
-                      className="py-12 text-center text-xs text-[#897a70]"
+                      className="py-12 text-center text-xs text-ink-3"
                     >
                       Memuat data pengiriman dari Supabase...
                     </td>
@@ -591,7 +592,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                   <tr>
                     <td
                       colSpan={6}
-                      className="py-12 text-center text-xs text-[#897a70]"
+                      className="py-12 text-center text-xs text-ink-3"
                     >
                       Belum ada paket pengiriman aktif. Pesanan yang sudah
                       terbayar akan tampil di sini.
@@ -607,21 +608,21 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                     return (
                       <tr
                         key={row.id}
-                        className="border-b border-[#f3ebe2] last:border-0 bg-white transition-colors hover:bg-[#fffaf7]"
+                        className="border-b border-line last:border-0 bg-surface transition-colors hover:bg-surface"
                       >
                         <td className="px-4 py-4 align-top whitespace-nowrap">
                           <div className="flex items-start gap-2">
-                            <span className="text-[11px] font-medium text-[#897a70]">
+                            <span className="text-xs font-medium text-ink-3">
                               {row.rowNo}
                             </span>
                             <div>
-                              <p className="font-bold text-[#800a0a]">
+                              <p className="font-semibold text-brand">
                                 {row.orderCode}
                               </p>
-                              <span className="mt-1 inline-block rounded border border-[#e8dfd3] bg-[#fdfaf7] px-1.5 py-0.5 text-[10px] text-[#6d5a4c]">
+                              <span className="mt-1 inline-block rounded border border-line bg-surface px-1.5 py-0.5 text-2xs text-ink-2">
                                 {row.serviceBadge}
                               </span>
-                              <p className="mt-1 text-[11px] text-[#897a70]">
+                              <p className="mt-1 text-xs text-ink-3">
                                 {row.dateLabel} • {row.timeLabel}
                               </p>
                             </div>
@@ -629,21 +630,21 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                         </td>
 
                         <td className="px-4 py-4 align-top">
-                          <p className="font-bold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {row.customerName}
                           </p>
                           {row.customerCampus && (
-                            <p className="text-[11px] text-[#897a70]">
+                            <p className="text-xs text-ink-3">
                               {row.customerCampus}
                             </p>
                           )}
-                          <div className="mt-1 flex items-start gap-1 text-[11px] text-[#57443c]">
-                            <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-[#800a0a]" />
+                          <div className="mt-1 flex items-start gap-1 text-xs text-ink-2">
+                            <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-brand" />
                             <div>
-                              <p className="font-medium text-[#2d221b]">
+                              <p className="font-medium text-ink">
                                 {row.destinationCity}
                               </p>
-                              <p className="text-[#897a70] line-clamp-1">
+                              <p className="text-ink-3 line-clamp-1">
                                 {row.destinationAddress}
                               </p>
                             </div>
@@ -652,19 +653,19 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
 
                         <td className="px-4 py-4 align-top whitespace-nowrap">
                           <div className="flex items-center gap-2">
-                            <span className="flex h-7 w-9 items-center justify-center rounded border border-[#e6dcd1] bg-[#fdfaf7] text-[10px] font-extrabold text-[#800a0a]">
+                            <span className="flex h-7 w-9 items-center justify-center rounded border border-line bg-surface text-2xs font-semibold text-brand">
                               {row.courierCode}
                             </span>
                             <div>
-                              <p className="font-semibold text-[#2d221b]">
+                              <p className="font-semibold text-ink">
                                 {row.courierName}
                               </p>
-                              <p className="text-[11px] text-[#897a70]">
+                              <p className="text-xs text-ink-3">
                                 {row.courierEta}
                               </p>
                             </div>
                           </div>
-                          <p className="mt-1.5 text-[11px] font-semibold text-[#2d221b]">
+                          <p className="mt-1.5 text-xs font-semibold text-ink">
                             Ongkir: {formatRupiah(row.shippingCost)}
                           </p>
                         </td>
@@ -681,7 +682,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                                 }))
                               }
                               placeholder="Input no. resi..."
-                              className="w-40 rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-2.5 py-1.5 font-mono text-[11px] text-[#2d221b] outline-none focus:border-[#800a0a]"
+                              className="h-8 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-40 px-2.5 num text-ink"
                             />
                             {row.trackingNumber && (
                               <button
@@ -690,10 +691,10 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                                   handleCopyResi(row.id, row.trackingNumber)
                                 }
                                 title="Salin nomor resi"
-                                className="rounded-lg border border-[#e6dcd1] bg-white p-1.5 text-[#57443c] hover:bg-[#faf6f0]"
+                                className="rounded-lg border border-line bg-surface p-1.5 text-ink-2 hover:bg-subtle"
                               >
                                 {copiedId === row.id ? (
-                                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                                  <Check className="h-3.5 w-3.5 text-success" />
                                 ) : (
                                   <Copy className="h-3.5 w-3.5" />
                                 )}
@@ -701,7 +702,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                             )}
                           </div>
                           {isSaved && (
-                            <p className="mt-1 text-[10px] font-semibold text-emerald-700">
+                            <p className="mt-1 text-2xs font-semibold text-success">
                               Resi tersimpan
                             </p>
                           )}
@@ -709,15 +710,15 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
 
                         <td className="px-4 py-4 align-top whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${style.pill}`}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${style.pill}`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
                             />
-                            <span>{row.status}</span>
+                            <span>{statusLabel(row.status)}</span>
                           </span>
                           <p
-                            className={`mt-1.5 text-[11px] font-medium ${style.textColor}`}
+                            className={`mt-1.5 text-xs font-medium ${style.textColor}`}
                           >
                             {row.lastUpdateText}
                           </p>
@@ -728,7 +729,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                             type="button"
                             disabled={isSaving}
                             onClick={() => handleSaveResi(row.id)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#800a0a] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#640707] disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
                           >
                             <Save className="h-3 w-3" />
                             <span>
@@ -745,28 +746,28 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
           </div>
 
           {/* Footer Pagination & Jumlah Pengiriman Aktif */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee3d9] bg-[#fdfaf7] px-5 py-3.5 text-xs">
-            <div className="flex flex-wrap items-center gap-3 text-[#6d5a4c]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-ink-2">
               <p>
                 Menampilkan{" "}
-                <strong className="font-semibold text-[#2d221b]">
+                <strong className="font-semibold text-ink">
                   {filteredShipments.length === 0
                     ? 0
                     : (currentPage - 1) * pageSize + 1}
                 </strong>{" "}
                 –{" "}
-                <strong className="font-semibold text-[#2d221b]">
+                <strong className="font-semibold text-ink">
                   {Math.min(currentPage * pageSize, filteredShipments.length)}
                 </strong>{" "}
                 dari{" "}
-                <strong className="font-semibold text-[#2d221b]">
+                <strong className="font-semibold text-ink">
                   {filteredShipments.length}
                 </strong>{" "}
                 pengiriman aktif
               </p>
 
               <label className="inline-flex items-center gap-1.5">
-                <span className="text-[11px] text-[#7c6d63]">Tampilkan:</span>
+                <span className="text-xs text-ink-2">Tampilkan:</span>
                 <select
                   value={pageSize}
                   onChange={(e) => {
@@ -774,7 +775,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                     setPage(1);
                   }}
                   aria-label="Jumlah pengiriman aktif per halaman"
-                  className="rounded-lg border border-[#e6dcd1] bg-white px-2.5 py-1 text-xs font-semibold text-[#2d221b] outline-none focus:border-[#800a0a]"
+                  className="h-8 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 px-2.5 font-semibold text-ink"
                 >
                   <option value={10}>10 data</option>
                   <option value={50}>50 data</option>
@@ -788,7 +789,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#57443c] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span>Sebelumnya</span>
@@ -803,8 +804,8 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                     onClick={() => setPage(pNum)}
                     className={`h-7 min-w-[28px] rounded-lg px-2 text-xs ${
                       currentPage === pNum
-                        ? "bg-[#800a0a] font-bold text-white"
-                        : "border border-[#e6dcd1] bg-white font-medium text-[#2d221b] hover:bg-[#faf6f0]"
+                        ? "bg-brand font-semibold text-white"
+                        : "border border-line bg-surface font-medium text-ink hover:bg-subtle"
                     }`}
                   >
                     {pNum}
@@ -815,7 +816,7 @@ export default function PengirimanLogistikPage(): React.JSX.Element {
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#2d221b] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span>Selanjutnya</span>
                 <ChevronRight className="h-3.5 w-3.5" />

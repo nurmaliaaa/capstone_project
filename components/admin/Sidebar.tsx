@@ -53,9 +53,7 @@ const SESSION_CHANGED_EVENT = "levana-admin-session-changed";
 
 const ORDER_SUBMENU = [
   { label: "Daftar Pesanan", href: "/admin/pesanan" },
-  { label: "Riwayat Pembayaran", href: "/admin/pesanan/pembayaran" },
-  { label: "Pengiriman (Logistik)", href: "/admin/pesanan/pengiriman" },
-  { label: "Pembatalan Pesanan", href: "/admin/pesanan/pembatalan" },
+  { label: "Pengiriman", href: "/admin/pesanan/pengiriman" },
 ] as const;
 
 export function normalizeRoleValue(rawRole?: string | null): NormalizedAdminRole {
@@ -319,43 +317,43 @@ export default function Sidebar(): React.JSX.Element {
     pathname?.startsWith("/admin/manajemen-admin");
 
   return (
-    <aside className="flex w-[272px] shrink-0 flex-col justify-between self-stretch border-r border-[#e8dfd3] bg-[#f5efe6] select-none">
+    <aside className="flex h-screen w-[264px] shrink-0 flex-col justify-between overflow-hidden border-r border-line bg-surface select-none">
       <div>
-        <div className="flex items-center gap-3 border-b border-[#e8dfd3]/70 px-5 py-5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#800a0a] font-serif text-xl font-bold text-white shadow-sm">
+        <div className="flex items-center gap-3 border-b border-line/70 px-5 py-5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand text-xl font-medium text-white">
             L
           </div>
           <div className="min-w-0 leading-tight">
-            <h1 className="font-serif text-[19px] font-bold tracking-tight text-[#800a0a]">
+            <h1 className="text-[19px] font-medium tracking-tight text-brand">
               Levana Studio
             </h1>
-            <p className="mt-1 text-[9.5px] font-semibold tracking-wide whitespace-nowrap text-[#57423B] uppercase">
+            <p className="mt-1 text-2xs font-semibold tracking-caps whitespace-nowrap text-ink-2 uppercase">
               ADMIN PORTAL / BACKOFFICE
             </p>
           </div>
         </div>
 
         <div className="px-3.5 py-5">
-          <p className="mb-3 px-3 text-[10.5px] font-bold tracking-wider text-[#8C7A6B] uppercase">
+          <p className="mb-3 px-3 text-xs font-semibold tracking-caps text-ink-3 uppercase">
             MAIN MENU
           </p>
 
           <nav className="space-y-1">
             <Link
               href="/admin/dashboard"
-              className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
                 isDashboardActive
-                  ? "bg-[#5A0604] !text-white shadow-sm"
-                  : "text-[#57423B] hover:bg-[#ebe2d5]"
+                  ? "bg-brand-soft !text-brand"
+                  : "text-ink-2 hover:bg-subtle"
               }`}
             >
               <LayoutGrid
                 className={`h-[18px] w-[18px] shrink-0 ${
-                  isDashboardActive ? "!text-white" : "text-[#57423B]"
+                  isDashboardActive ? "!text-brand" : "text-ink-2"
                 }`}
               />
               <span
-                className={isDashboardActive ? "!text-white" : "text-[#57423B]"}
+                className={isDashboardActive ? "!text-brand" : "text-ink-2"}
               >
                 Dashboard
               </span>
@@ -363,31 +361,27 @@ export default function Sidebar(): React.JSX.Element {
 
             <Link
               href="/admin/kelola-produk"
-              className={`flex items-center justify-between rounded-lg px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              className={`flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
                 isProdukActive
-                  ? "bg-[#5A0604] !text-white shadow-sm"
-                  : "text-[#57423B] hover:bg-[#ebe2d5]"
+                  ? "bg-brand-soft !text-brand"
+                  : "text-ink-2 hover:bg-subtle"
               }`}
             >
               <div className="flex items-center gap-3">
                 <Archive
                   className={`h-[18px] w-[18px] shrink-0 ${
-                    isProdukActive ? "!text-white" : "text-[#57423B]"
+                    isProdukActive ? "!text-brand" : "text-ink-2"
                   }`}
                 />
                 <span
-                  className={isProdukActive ? "!text-white" : "text-[#57423B]"}
+                  className={isProdukActive ? "!text-brand" : "text-ink-2"}
                 >
                   Produk
                 </span>
               </div>
 
               <span
-                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide ${
-                  isProdukActive
-                    ? "bg-[#7A100D] !text-white"
-                    : "bg-[#EFE6DA] text-[#57423B]"
-                }`}
+                className="num text-xs text-ink-3"
               >
                 {skuCountLabel}
               </span>
@@ -395,25 +389,25 @@ export default function Sidebar(): React.JSX.Element {
 
             <div>
               <div
-                className={`flex items-center justify-between rounded-lg px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+                className={`flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   isPesananActive
-                    ? "bg-[#5A0604] !text-white shadow-sm"
-                    : "text-[#57423B] hover:bg-[#ebe2d5]"
+                    ? "bg-brand-soft !text-brand"
+                    : "text-ink-2 hover:bg-subtle"
                 }`}
               >
                 <Link
                   href="/admin/pesanan"
                   className={`flex flex-1 items-center gap-3 ${
-                    isPesananActive ? "!text-white" : "text-[#57423B]"
+                    isPesananActive ? "!text-brand" : "text-ink-2"
                   }`}
                 >
                   <ShoppingBag
                     className={`h-[18px] w-[18px] shrink-0 ${
-                      isPesananActive ? "!text-white" : "text-[#57423B]"
+                      isPesananActive ? "!text-brand" : "text-ink-2"
                     }`}
                   />
                   <span
-                    className={isPesananActive ? "!text-white" : "text-[#57423B]"}
+                    className={isPesananActive ? "!text-brand" : "text-ink-2"}
                   >
                     Pesanan
                   </span>
@@ -425,25 +419,21 @@ export default function Sidebar(): React.JSX.Element {
                   aria-label="Toggle submenu pesanan"
                   className="flex items-center gap-2"
                 >
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                      isPesananActive
-                        ? "bg-white/20 !text-white"
-                        : "bg-[#F3E4E3] text-[#7D1D1A]"
-                    }`}
-                  >
-                    {pendingOrdersCount}
-                  </span>
+                  {pendingOrdersCount > 0 && (
+                    <span className={`badge h-5 px-2 num ${isPesananActive ? "bg-surface text-brand" : "bg-brand text-white"}`}>
+                      {pendingOrdersCount}
+                    </span>
+                  )}
                   <ChevronDown
                     className={`h-4 w-4 transition-transform duration-200 ${
                       ordersOpen ? "rotate-180" : ""
-                    } ${isPesananActive ? "!text-white" : "text-[#57423B]"}`}
+                    } ${isPesananActive ? "!text-brand" : "text-ink-2"}`}
                   />
                 </button>
               </div>
 
               {ordersOpen && (
-                <div className="mt-1.5 ml-6 space-y-1 border-l border-[#E2D6C5] pl-4">
+                <div className="mt-1.5 ml-6 space-y-1 border-l border-line-strong pl-4">
                   {ORDER_SUBMENU.map((sub) => {
                     const isSubActive =
                       sub.href === "/admin/pesanan"
@@ -455,10 +445,10 @@ export default function Sidebar(): React.JSX.Element {
                       <Link
                         key={sub.label}
                         href={sub.href}
-                        className={`block rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors ${
+                        className={`block rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
                           isSubActive
-                            ? "bg-[#5A0604] font-semibold !text-white shadow-sm"
-                            : "text-[#57423B] hover:bg-[#ebe2d5] hover:text-[#2D221B]"
+                            ? "bg-brand-soft !text-brand"
+                            : "text-ink-2 hover:bg-subtle hover:text-ink"
                         }`}
                       >
                         {sub.label}
@@ -471,19 +461,19 @@ export default function Sidebar(): React.JSX.Element {
 
             <Link
               href="/admin/manajemen-customer"
-              className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+              className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
                 isCustomerActive
-                  ? "bg-[#5A0604] !text-white shadow-sm"
-                  : "text-[#57423B] hover:bg-[#ebe2d5]"
+                  ? "bg-brand-soft !text-brand"
+                  : "text-ink-2 hover:bg-subtle"
               }`}
             >
               <Users
                 className={`h-[18px] w-[18px] shrink-0 ${
-                  isCustomerActive ? "!text-white" : "text-[#57423B]"
+                  isCustomerActive ? "!text-brand" : "text-ink-2"
                 }`}
               />
               <span
-                className={isCustomerActive ? "!text-white" : "text-[#57423B]"}
+                className={isCustomerActive ? "!text-brand" : "text-ink-2"}
               >
                 Customer
               </span>
@@ -492,19 +482,19 @@ export default function Sidebar(): React.JSX.Element {
             {isOwner && (
               <Link
                 href="/admin/manajemen-admin"
-                className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[13.5px] font-medium transition-colors ${
+                className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   isAdminActive
-                    ? "bg-[#5A0604] !text-white shadow-sm"
-                    : "text-[#57423B] hover:bg-[#ebe2d5]"
+                    ? "bg-brand-soft !text-brand"
+                    : "text-ink-2 hover:bg-subtle"
                 }`}
               >
                 <ShieldCheck
                   className={`h-[18px] w-[18px] shrink-0 ${
-                    isAdminActive ? "!text-white" : "text-[#57423B]"
+                    isAdminActive ? "!text-brand" : "text-ink-2"
                   }`}
                 />
                 <span
-                  className={isAdminActive ? "!text-white" : "text-[#57423B]"}
+                  className={isAdminActive ? "!text-brand" : "text-ink-2"}
                 >
                   Manajemen Admin
                 </span>
@@ -514,28 +504,28 @@ export default function Sidebar(): React.JSX.Element {
         </div>
       </div>
 
-      <div className="mt-auto border-t border-[#e8dfd3] bg-[#faf6f0]/60 p-4">
-        <div className="flex items-center justify-between rounded-xl border border-[#e5d9c8] bg-[#efe6da]/90 p-3">
+      <div className="mt-auto border-t border-line bg-subtle/60 p-4">
+        <div className="flex items-center justify-between rounded-xl border border-line bg-subtle/90 p-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className="relative shrink-0">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#800a0a] text-xs font-bold text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-xs font-semibold text-white">
                 {activeAdmin.initials}
               </div>
               <span
-                className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#efe6da] ${
-                  activeAdmin.isOnline ? "bg-emerald-500" : "bg-stone-400"
+                className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-line ${
+                  activeAdmin.isOnline ? "bg-success" : "bg-line-strong"
                 }`}
               />
             </div>
 
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-xs font-bold text-[#2d221b]">
+              <p className="truncate text-xs font-semibold text-ink">
                 {activeAdmin.name}
               </p>
-              <p className="mt-0.5 truncate text-[9.5px] font-bold tracking-wider text-[#800a0a] uppercase">
+              <p className="mt-0.5 truncate text-2xs font-semibold tracking-caps text-brand uppercase">
                 {activeAdmin.roleLabel}
               </p>
-              <p className="mt-0.5 truncate text-[10px] text-[#8c7a6b]">
+              <p className="mt-0.5 truncate text-2xs text-ink-3">
                 {activeAdmin.company}
               </p>
             </div>
@@ -545,7 +535,7 @@ export default function Sidebar(): React.JSX.Element {
             type="button"
             onClick={handleLogout}
             title="Keluar"
-            className="shrink-0 rounded-lg p-1.5 text-[#57423B] transition-colors hover:bg-[#e5d9c8]/70 hover:text-[#800a0a]"
+            className="shrink-0 rounded-lg p-1.5 text-ink-2 transition-colors hover:bg-line/70 hover:text-brand"
           >
             <LogOut className="h-4 w-4" />
           </button>
