@@ -271,11 +271,11 @@ function CustomerCartInner(): React.JSX.Element {
       if (!active) return;
       setUserId(authUser.id);
 
-      const { data: profileRow } = await supabase
-        .from("profiles")
-        .select("name, email, avatar_url, role")
-        .eq("id", authUser.id)
-        .maybeSingle();
+      // profile + cart row in parallel (fewer round-trips before the cart shows)
+      const [{ data: profileRow }, { data: cartRow }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", authUser.id).maybeSingle(),
+        supabase.from("carts").select("id").eq("user_id", authUser.id).maybeSingle(),
+      ]);
 
       if (profileRow?.role === "owner" || profileRow?.role === "staff") {
         router.replace("/admin");
@@ -315,12 +315,6 @@ function CustomerCartInner(): React.JSX.Element {
           }
         }
       }
-
-      const { data: cartRow } = await supabase
-        .from("carts")
-        .select("id")
-        .eq("user_id", authUser.id)
-        .maybeSingle();
 
       if (cartRow?.id) {
         if (active) setCartId(String(cartRow.id));

@@ -121,7 +121,7 @@ function ProductDetailInner(): React.JSX.Element {
 
         {/* Purchase panel */}
         <div className="lg:pt-2">
-          <p className="text-sm text-ink-3">{product.material}</p>
+          <p className="text-sm text-ink-3">Warna {product.color} · {product.material}</p>
           <h1 className="mt-2 text-3xl lg:text-4xl">{product.category}</h1>
           <div className="mt-4 flex flex-wrap items-baseline gap-3">
             <span className="num text-2xl font-medium text-ink">{rupiah(product.price)}</span>

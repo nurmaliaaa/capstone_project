@@ -193,7 +193,7 @@ function CustomerOrderDetailInner(): React.JSX.Element {
 
       const { data: profileRow } = await supabase
         .from("profiles")
-        .select("name, email, avatar_url, role")
+        .select("*")
         .eq("id", authUser.id)
         .maybeSingle();
 

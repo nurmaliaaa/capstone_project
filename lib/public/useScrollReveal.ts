@@ -110,8 +110,23 @@ export default function useScrollReveal(enabled: boolean, key: string) {
       });
     };
 
+    // React may reuse a DOM node and rewrite its className (e.g. a "loading…" box that
+    // becomes the real content). That wipes `rv-in` and would leave the element
+    // invisible — put it back (and replay the entry) for anything currently on screen.
+    const repair = (el: HTMLElement) => {
+      if (!kinds.has(el) || el.classList.contains('rv-in')) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight && r.bottom > 0) {
+        visible.set(el, true);
+        show(el, 'below');
+      } else {
+        visible.set(el, false);
+      }
+    };
+
     const scan = () => {
       for (const root of roots) {
+        root.querySelectorAll<HTMLElement>('[data-reveal]').forEach(repair);
         root.querySelectorAll<HTMLElement>(GRID_ITEMS).forEach((el) => {
           if (el.closest('.grid > * .grid')) return;
           const grid = el.parentElement as HTMLElement;
@@ -130,7 +145,10 @@ export default function useScrollReveal(enabled: boolean, key: string) {
     };
 
     let raf = 0;
-    const mo = new MutationObserver(() => {
+    const mo = new MutationObserver((records) => {
+      for (const rec of records) {
+        if (rec.type === 'attributes' && (rec.target as HTMLElement).dataset?.reveal) repair(rec.target as HTMLElement);
+      }
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(scan);
     });
@@ -140,7 +158,7 @@ export default function useScrollReveal(enabled: boolean, key: string) {
       timer = window.setTimeout(() => {
         html.classList.add('reveal-ready');
         scan();
-        roots.forEach((r) => mo.observe(r, { childList: true, subtree: true }));
+        roots.forEach((r) => mo.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }));
       }, 40);
     };
     if (document.readyState === 'complete') start();

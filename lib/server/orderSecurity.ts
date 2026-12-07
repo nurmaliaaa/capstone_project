@@ -60,15 +60,21 @@ export async function verifyOrderTotal(
   order: OrderRow,
   shipping: ShippingChoice,
 ): Promise<{ ok: true; total: number } | { ok: false; error: string }> {
-  const { data: items, error: itemsError } = await db
-    .from("order_items")
-    .select("menu_id, quantity")
-    .eq("order_id", order.id);
-  if (itemsError || !items || items.length === 0) return { ok: false, error: "Isi pesanan tidak ditemukan." };
+  // select("*") so both `menu_id` and `product_id` schemas work
+  const { data: rows, error: itemsError } = await db.from("order_items").select("*").eq("order_id", order.id);
+  if (itemsError) console.error("[Levana] verifyOrderTotal: cannot read order_items:", itemsError.message);
+  if (itemsError || !rows || rows.length === 0) {
+    return { ok: false, error: "Isi pesanan tidak ditemukan. Silakan buat pesanan baru dari keranjang." };
+  }
+  const items = rows.map((r: Record<string, unknown>) => ({
+    menu_id: String(r.menu_id || r.product_id || ""),
+    quantity: Number(r.quantity),
+  }));
 
-  const ids = [...new Set(items.map((i) => String(i.menu_id || "")))];
+  const ids = [...new Set(items.map((i) => i.menu_id))];
   if (ids.some((id) => !id)) return { ok: false, error: "Ada produk yang tidak dikenali di pesanan ini. Silakan buat pesanan baru." };
-  const { data: menus } = await db.from("menus").select("id, price").in("id", ids);
+  const { data: menus, error: menusError } = await db.from("menus").select("id, price").in("id", ids);
+  if (menusError) console.error("[Levana] verifyOrderTotal: cannot read menus:", menusError.message);
   const priceOf = new Map((menus || []).map((m) => [String(m.id), Number(m.price)]));
 
   let subtotal = 0;

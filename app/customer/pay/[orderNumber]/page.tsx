@@ -143,7 +143,12 @@ function PayContent({ orderNumber }: { orderNumber: string }) {
           };
           setOrder(row);
           setPaid(isPaid(row));
-          if (/virtual|va\b|transfer/i.test(row.paymentMethod)) setMethod("va");
+          // reuse what the customer chose at checkout (QRIS, or VA + bank)
+          if (/virtual|va\b|transfer/i.test(row.paymentMethod)) {
+            setMethod("va");
+            const chosenBank = BANKS.find((b) => new RegExp(`\\b${b}\\b`, "i").test(row.paymentMethod));
+            if (chosenBank) setBank(chosenBank);
+          }
         }
         setInfo(readPayInfo(orderNumber));
         setLoading(false);
@@ -233,6 +238,20 @@ function PayContent({ orderNumber }: { orderNumber: string }) {
       setCreating(false);
     }
   };
+
+  // No code yet (e.g. the gateway call at checkout failed): create it right away with the
+  // method chosen at checkout — once, so an error doesn't cause a retry loop.
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (loading || !order || info || paid || autoTried.current) return;
+    if (!/pending|menunggu/i.test(`${order.status} ${order.paymentStatus}`)) return;
+    const t = window.setTimeout(() => {
+      autoTried.current = true;
+      createInstructions();
+    }, 0);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, order, info, paid]);
 
   const simulatePayment = async () => {
     setCreating(true);
@@ -407,28 +426,12 @@ function PayContent({ orderNumber }: { orderNumber: string }) {
                   {expiredNow && (
                     <p className="mb-4 rounded-sm bg-danger-soft px-4 py-3 text-sm text-danger">Batas waktu pembayaran sudah habis. Buat kode pembayaran baru di bawah.</p>
                   )}
-                  <p className="text-sm font-medium text-ink">Pilih metode pembayaran</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {([["qris", "QRIS", QrCode], ["va", "Virtual Account", Landmark]] as const).map(([val, label, Icon]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setMethod(val)}
-                        className={clsx("flex items-center gap-2 rounded-sm border px-4 py-3 text-sm transition-colors", method === val ? "border-brand bg-brand-soft text-ink" : "border-line-strong text-ink-2 hover:border-ink-3")}
-                        aria-pressed={method === val}
-                      >
-                        <Icon size={16} /> {label}
-                      </button>
-                    ))}
+                  <p className="text-sm text-ink-2">Metode pembayaran</p>
+                  <div className="mt-2 flex items-center gap-3 rounded-sm border border-line-strong bg-subtle px-4 py-3 text-sm text-ink">
+                    {method === "va" ? <Landmark size={16} /> : <QrCode size={16} />}
+                    <span className="font-medium">{method === "va" ? `Virtual Account ${bank}` : "QRIS"}</span>
+                    <span className="ml-auto text-xs text-ink-3">dipilih saat checkout</span>
                   </div>
-                  {method === "va" && (
-                    <div className="mt-4">
-                      <label className="label" htmlFor="pay-bank">Bank</label>
-                      <select id="pay-bank" value={bank} onChange={(e) => setBank(e.target.value)} className="input">
-                        {BANKS.map((b) => <option key={b}>{b}</option>)}
-                      </select>
-                    </div>
-                  )}
                   {needPhone && (
                     <div className="mt-4">
                       <label className="label" htmlFor="pay-phone">No. WhatsApp aktif</label>

@@ -81,39 +81,40 @@ do $$
 
       -- ORDER ITEMS / PAYMENTS / SHIPPINGS: tied to an order the customer owns (unpaid when created)
       $q$create policy "items own read"   on public.order_items for select using (
-            public.is_admin() or exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid()))$q$,
+            public.is_admin() or exists (select 1 from public.orders o where o.id = order_items.order_id and o.user_id = auth.uid()))$q$,
       $q$create policy "items own create" on public.order_items for insert with check (
-            exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid() and lower(o.status) = 'pending'))$q$,
+            exists (select 1 from public.orders o where o.id = order_items.order_id and o.user_id = auth.uid() and lower(o.status) = 'pending'))$q$,
       $q$create policy "items admin write" on public.order_items for update using (public.is_admin()) with check (public.is_admin())$q$,
       $q$create policy "items admin delete" on public.order_items for delete using (public.is_admin())$q$,
 
       $q$create policy "payments own read"   on public.payments for select using (
-            public.is_admin() or exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid()))$q$,
+            public.is_admin() or exists (select 1 from public.orders o where o.id = payments.order_id and o.user_id = auth.uid()))$q$,
       $q$create policy "payments own create" on public.payments for insert with check (
             coalesce(payment_status, '') ilike 'menunggu%'
-            and exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid() and lower(o.status) = 'pending'))$q$,
+            and exists (select 1 from public.orders o where o.id = payments.order_id and o.user_id = auth.uid() and lower(o.status) = 'pending'))$q$,
       $q$create policy "payments admin write"  on public.payments for update using (public.is_admin()) with check (public.is_admin())$q$,
       $q$create policy "payments admin delete" on public.payments for delete using (public.is_admin())$q$,
 
       $q$create policy "shippings own read"   on public.shippings for select using (
-            public.is_admin() or exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid()))$q$,
+            public.is_admin() or exists (select 1 from public.orders o where o.id = shippings.order_id and o.user_id = auth.uid()))$q$,
       $q$create policy "shippings own create" on public.shippings for insert with check (
             coalesce(tracking_number, '') = ''
-            and exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid() and lower(o.status) = 'pending'))$q$,
+            and exists (select 1 from public.orders o where o.id = shippings.order_id and o.user_id = auth.uid() and lower(o.status) = 'pending'))$q$,
       $q$create policy "shippings admin write"  on public.shippings for update using (public.is_admin()) with check (public.is_admin())$q$,
       $q$create policy "shippings admin delete" on public.shippings for delete using (public.is_admin())$q$,
 
       -- PROFILES / CUSTOMERS: own row only (admins can read)
       $q$create policy "profiles own"  on public.profiles for all using (id = auth.uid()) with check (id = auth.uid())$q$,
       $q$create policy "profiles admin read" on public.profiles for select using (public.is_admin())$q$,
-      $q$create policy "customers own" on public.customers for all using (user_id = auth.uid()) with check (user_id = auth.uid())$q$,
+      -- a customer row uses the auth user id as its own id (see register / checkout)
+      $q$create policy "customers own" on public.customers for all using (id = auth.uid()) with check (id = auth.uid())$q$,
       $q$create policy "customers admin" on public.customers for all using (public.is_admin()) with check (public.is_admin())$q$,
 
       -- CART / WISHLIST: strictly personal
       $q$create policy "carts own"     on public.carts     for all using (user_id = auth.uid()) with check (user_id = auth.uid())$q$,
       $q$create policy "cart items own" on public.cart_items for all using (
-            exists (select 1 from public.carts c where c.id = cart_id and c.user_id = auth.uid()))
-          with check (exists (select 1 from public.carts c where c.id = cart_id and c.user_id = auth.uid()))$q$,
+            exists (select 1 from public.carts c where c.id = cart_items.cart_id and c.user_id = auth.uid()))
+          with check (exists (select 1 from public.carts c where c.id = cart_items.cart_id and c.user_id = auth.uid()))$q$,
       $q$create policy "wishlists own" on public.wishlists for all using (user_id = auth.uid()) with check (user_id = auth.uid())$q$,
 
       -- ADMINS: an admin sees the team; a user sees only their own row; only the owner edits

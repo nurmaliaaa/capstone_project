@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  }
-);
+// Created on first request (not at import time) so `next build` works even when
+// the environment variables are only available at runtime.
+let adminClient: SupabaseClient | null = null;
+function getAdmin(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY belum diisi");
+  adminClient ??= createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  return adminClient;
+}
 
 function normalizeRole(rawRole?: string | null): "owner" | "admin_staf" {
   const clean = (rawRole || "").trim().toLowerCase();
@@ -22,6 +22,7 @@ function normalizeRole(rawRole?: string | null): "owner" | "admin_staf" {
 
 /** Only an active owner who is logged in may create admin accounts. */
 async function requireOwner(req: Request): Promise<string | null> {
+  const supabaseAdmin = getAdmin();
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return "Sesi login tidak ditemukan.";
   const { data, error } = await supabaseAdmin.auth.getUser(token);
@@ -40,6 +41,10 @@ async function requireOwner(req: Request): Promise<string | null> {
 
 export async function POST(req: Request) {
   try {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return NextResponse.json({ error: "Server belum dikonfigurasi (SUPABASE_SERVICE_ROLE_KEY)." }, { status: 500 });
+    }
+    const supabaseAdmin = getAdmin();
     const denied = await requireOwner(req);
     if (denied) {
       return NextResponse.json({ error: denied }, { status: 403 });

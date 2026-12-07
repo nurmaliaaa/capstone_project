@@ -258,6 +258,7 @@ async function resolveOrCreateCustomerId(params: {
     const { data: insertedCustomer, error: insertErr } = await supabase
       .from("customers")
       .insert({
+        id: authUserId,
         customer_code: customerCode,
         full_name: fullName.trim(),
         email: email.trim() || null,
@@ -597,8 +598,36 @@ function CheckoutPageInner(): React.JSX.Element {
 
     const fullAddress = `${shippingAddress.trim()}, ${cityProvince.trim()} ${postalCode.trim()}`.trim();
 
-    const { customerId, errorText: customerErr } =
-      await resolveOrCreateCustomerId({
+    // customer row: prepared on the server (not blocked by database policies);
+    // the browser only does it itself when the server key is not configured
+    let customerId: string | null = null;
+    let customerErr: string | null = null;
+    let customerViaServer = false;
+    try {
+      const { data: custSession } = await supabase.auth.getSession();
+      const custRes = await fetch("/api/orders/customer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${custSession?.session?.access_token || ""}` },
+        body: JSON.stringify({
+          fullName: recipientName.trim(),
+          phone: normalizedPhone,
+          address: fullAddress,
+          city: cityProvince.trim().slice(0, 200),
+        }),
+      });
+      const custJson = await custRes.json().catch(() => ({}));
+      if (custRes.ok && custJson.customerId) {
+        customerId = String(custJson.customerId);
+        customerViaServer = true;
+      } else if (custRes.status !== 503) {
+        customerErr = custJson.error || "Gagal menyiapkan data customer.";
+        customerViaServer = true; // real error from the server — don't retry in the browser
+      }
+    } catch {
+      // network problem → browser fallback below
+    }
+    if (!customerViaServer) {
+      const fallback = await resolveOrCreateCustomerId({
         authUserId: activeAuthId,
         fullName: recipientName.trim(),
         email: contactEmail.trim(),
@@ -607,12 +636,15 @@ function CheckoutPageInner(): React.JSX.Element {
         city: cityProvince.trim().slice(0, 200),
         orderTotal: totalPayment,
       });
+      customerId = fallback.customerId;
+      customerErr = fallback.errorText;
+    }
 
     if (!customerId) {
       setErrorMsg(
-        `Gagal menyiapkan data customer: ${
-          customerErr || "customer_id tidak ditemukan"
-        }`
+        customerErr?.startsWith("Gagal")
+          ? customerErr
+          : `Gagal menyiapkan data customer: ${customerErr || "customer_id tidak ditemukan"}`
       );
       setSubmitting(false);
       return;
@@ -625,10 +657,16 @@ function CheckoutPageInner(): React.JSX.Element {
     const orderNumber = `LS-${new Date().getFullYear()}-${randomNum}`;
     const orderCode = `#${orderNumber}`;
     const trxCode = `TRX-${randomNum}-${Date.now().toString().slice(-4)}`;
+    // the bank is kept in the label ("Transfer Virtual Account BCA") so the payment
+    // page can reuse the customer's choice instead of asking again
     const paymentMethodText =
-      paymentLabelMap[paymentMethodId] || paymentLabelMap.qris;
+      paymentMethodId === "va"
+        ? `${paymentLabelMap.va} ${vaBank}`
+        : paymentLabelMap[paymentMethodId] || paymentLabelMap.qris;
     const channelDetailText =
-      paymentChannelMap[paymentMethodId] || paymentChannelMap.qris;
+      paymentMethodId === "va"
+        ? `Virtual Account • ${vaBank}`
+        : paymentChannelMap[paymentMethodId] || paymentChannelMap.qris;
     const cleanItemsForStorage = sanitizeOrderRecord({
       items,
     }).items as CheckoutItem[];
@@ -694,22 +732,67 @@ function CheckoutPageInner(): React.JSX.Element {
 
     const resolvedOrderId = String(insertedOrder.id);
 
-    if (cleanItemsForStorage.length > 0) {
-      await supabase.from("order_items").insert(
-        cleanItemsForStorage.map((it) => ({
-          order_id: insertedOrder.id,
-          menu_id: isValidUuid(it.menuId) ? it.menuId : null,
-          product_name: it.name,
-          variant_name: it.variant,
-          sku: it.id.slice(0, 24),
-          price: Number(it.price),
-          quantity: Number(it.quantity),
-          subtotal: Number(it.price * it.quantity),
-        }))
-      );
+    // Save the order lines. Schemas differ between projects (menu_id vs product_id,
+    // optional columns), so try a few shapes and STOP if none can be saved — the
+    // server needs these lines to verify the price before creating a payment code.
+    // 1st choice: save lines + payment + shipping rows on the server (prices from the
+    // catalogue, not blocked by database policies). Fallback: the browser saves them.
+    let serverSaved = false;
+    try {
+      const { data: itemsSession } = await supabase.auth.getSession();
+      const itemsRes = await fetch("/api/orders/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${itemsSession?.session?.access_token || ""}` },
+        body: JSON.stringify({
+          orderId: resolvedOrderId,
+          items: cleanItemsForStorage.map((it) => ({ menuId: it.menuId, quantity: it.quantity, name: it.name, variant: it.variant })),
+          channelDetail: channelDetailText,
+          note: voucherActive
+            ? `Voucher ${voucherCode.trim().toUpperCase()} (-${formatRupiah(discountAmount)}) • Biaya layanan ${formatRupiah(serviceFee)}`
+            : `Biaya layanan ${formatRupiah(serviceFee)}`,
+        }),
+      });
+      if (itemsRes.ok) {
+        serverSaved = true;
+      } else if (itemsRes.status !== 503) {
+        const j = await itemsRes.json().catch(() => ({}));
+        setErrorMsg(`${j.error || "Isi pesanan gagal disimpan."} Pesanan belum dibuat lengkap — coba lagi atau hubungi admin.`);
+        setSubmitting(false);
+        return;
+      }
+    } catch {
+      // network problem → try the browser path below
     }
 
-    await supabase.from("payments").insert({
+    if (!serverSaved && cleanItemsForStorage.length > 0) {
+      const base = (it: (typeof cleanItemsForStorage)[number]) => ({
+        order_id: insertedOrder.id,
+        price: Number(it.price),
+        quantity: Number(it.quantity),
+      });
+      const idOf = (it: (typeof cleanItemsForStorage)[number]) => (isValidUuid(it.menuId) ? it.menuId : null);
+      const shapes: Array<(it: (typeof cleanItemsForStorage)[number]) => Record<string, unknown>> = [
+        (it: (typeof cleanItemsForStorage)[number]) => ({ ...base(it), menu_id: idOf(it), product_name: it.name, variant_name: it.variant, sku: it.id.slice(0, 24), subtotal: Number(it.price * it.quantity) }),
+        (it: (typeof cleanItemsForStorage)[number]) => ({ ...base(it), product_id: idOf(it), product_name: it.name, variant_name: it.variant, subtotal: Number(it.price * it.quantity) }),
+        (it: (typeof cleanItemsForStorage)[number]) => ({ ...base(it), menu_id: idOf(it) }),
+        (it: (typeof cleanItemsForStorage)[number]) => ({ ...base(it), product_id: idOf(it) }),
+      ];
+      let itemsError: string | null = "unknown";
+      for (const shape of shapes) {
+        const { error } = await supabase.from("order_items").insert(cleanItemsForStorage.map(shape));
+        if (!error) { itemsError = null; break; }
+        itemsError = error.message;
+        console.error("[Levana] order_items insert:", error.message);
+        if (!/column|schema cache/i.test(error.message)) break; // not a column mismatch → no point retrying
+      }
+      if (itemsError) {
+        setErrorMsg(`Isi pesanan gagal disimpan (${itemsError}). Pesanan belum dibuat lengkap — coba lagi atau hubungi admin.`);
+        setSubmitting(false);
+        return;
+      }
+    }
+
+    if (!serverSaved) await supabase.from("payments").insert({
       trx_code: trxCode,
       order_id: insertedOrder.id,
       order_code: orderCode,
@@ -730,7 +813,7 @@ function CheckoutPageInner(): React.JSX.Element {
         : `Biaya layanan ${formatRupiah(serviceFee)}`,
     });
 
-    await supabase.from("shippings").insert({
+    if (!serverSaved) await supabase.from("shippings").insert({
       order_id: insertedOrder.id,
       courier: activeCourierName,
       service: activeCourierService,
