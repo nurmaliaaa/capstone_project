@@ -1123,18 +1123,18 @@ function CheckoutPageInner(): React.JSX.Element {
                 </div>
 
                 <div className="mt-4">
-                  <label className="label">Kelurahan / kecamatan</label>
-                  <DestinationPicker
-                    value={destination}
-                    onChange={handleSelectDestination}
-                    invalid={Boolean(fieldErrors.destination)}
-                  />
-                  {fieldErrors.destination ? (
-                    <p className="field-error">{fieldErrors.destination}</p>
-                  ) : (
-                    !destination && <p className="field-help">Ketik minimal 3 huruf. Ongkir dihitung dari pilihan ini.</p>
-                  )}
-                </div>
+  <label className="label">Kelurahan / kecamatan</label>
+  <DestinationPicker
+    value={destination}
+    onChangeAction={handleSelectDestination}
+    invalid={Boolean(fieldErrors.destination)}
+  />
+  {fieldErrors.destination ? (
+    <p className="field-error">{fieldErrors.destination}</p>
+  ) : (
+    !destination && <p className="field-help">Ketik minimal 3 huruf. Ongkir dihitung dari pilihan ini.</p>
+  )}
+</div>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div className="sm:col-span-2">
