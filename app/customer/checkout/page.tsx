@@ -4,8 +4,13 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from "react
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import ShippingEstimator, {
-  ShippingRateOption,
+import {
+  DestinationPicker,
+  ShippingRates,
+  destinationArea,
+  destinationZip,
+  type DestinationOption,
+  type ShippingRateOption,
 } from "@/components/ShippingEstimator";
 import {
   ChevronDown,
@@ -14,15 +19,17 @@ import {
   LogOut,
   ShoppingBag,
   Search,
-  MapPin,
   Mail,
-  MessageCircle,
   Check,
   Tag,
   ArrowRight,
   Lock,
   QrCode,
 } from "lucide-react";
+
+import PublicLayout from "@/components/public/PublicLayout";
+import { Breadcrumb } from "@/components/public/ui";
+import { cartMergeKey, enrichDbCartRows } from "@/lib/public/cartMerge";
 
 type CheckoutItem = {
   id: string;
@@ -121,6 +128,7 @@ function saveOrdersSafelyToStorage(
 }
 
 function mergeCheckoutItems(rawItems: Record<string, unknown>[]): CheckoutItem[] {
+  const dbKeys = new Set<string>();
   const merged = new Map<string, CheckoutItem>();
 
   rawItems.forEach((raw, index) => {
@@ -138,7 +146,8 @@ function mergeCheckoutItems(rawItems: Record<string, unknown>[]): CheckoutItem[]
     const variant = String(
       raw.variant || raw.shade_name || raw.shade || "BURGUNDY ELEGAN"
     );
-    const mergeKey = `${rawMenuId || id}::${variant}`;
+    const mergeKey = cartMergeKey(rawMenuId, id, variant);
+    const fromDb = raw.__db === true;
     const qty = Math.max(1, Number(raw.quantity || raw.qty || 1));
     const price = Number(raw.price ?? 119000);
     const name = String(raw.name || "Mini Pashmina — Burgundy Elegan");
@@ -150,11 +159,18 @@ function mergeCheckoutItems(rawItems: Record<string, unknown>[]): CheckoutItem[]
 
     const existing = merged.get(mergeKey);
     if (existing) {
-      existing.quantity += qty;
+      // the database row is the source of truth; localStorage is only a mirror
+      if (fromDb) {
+        existing.quantity = dbKeys.has(mergeKey) ? existing.quantity + qty : qty;
+        dbKeys.add(mergeKey);
+      } else if (!dbKeys.has(mergeKey)) {
+        existing.quantity += qty;
+      }
       if (!existing.menuId && rawMenuId) {
         existing.menuId = rawMenuId;
       }
     } else {
+      if (fromDb) dbKeys.add(mergeKey);
       merged.set(mergeKey, {
         id,
         menuId: rawMenuId,
@@ -287,26 +303,46 @@ function CheckoutPageInner(): React.JSX.Element {
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   const [contactEmail, setContactEmail] = useState<string>("");
-  const [sendWhatsappUpdates, setSendWhatsappUpdates] = useState<boolean>(true);
 
   const [recipientName, setRecipientName] = useState<string>("");
   const [recipientPhone, setRecipientPhone] = useState<string>("");
   const [shippingAddress, setShippingAddress] = useState<string>("");
-  const [cityProvince, setCityProvince] = useState<string>(
-    "Kota Depok, Jawa Barat"
-  );
-  const [postalCode, setPostalCode] = useState<string>("16424");
+  // Filled automatically from the RajaOngkir destination chosen in "Alamat pengiriman"
+  const [destination, setDestination] = useState<DestinationOption | null>(null);
+  const [cityProvince, setCityProvince] = useState<string>("");
+  const [postalCode, setPostalCode] = useState<string>("");
+  const [fieldErrors, setFieldErrors] = useState<{ phone?: string; address?: string; destination?: string }>({});
   const [courierNote, setCourierNote] = useState<string>("");
 
   const [selectedShipping, setSelectedShipping] =
     useState<ShippingRateOption | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<string>("qris");
+  const [vaBank, setVaBank] = useState<string>("BCA");
 
   const [items, setItems] = useState<CheckoutItem[]>([]);
-  const [voucherCode, setVoucherCode] = useState<string>("HELLOMINI");
-  const [voucherActive, setVoucherActive] = useState<boolean>(true);
+  const [voucherCode, setVoucherCode] = useState<string>("");
+  const [voucherActive, setVoucherActive] = useState<boolean>(false);
+  // a voucher the shopper applied in the cart (never applied automatically)
+  useEffect(() => {
+    try {
+      const fromCart = (window.localStorage.getItem("levana_active_voucher") || "").trim().toUpperCase();
+      if (fromCart === "HELLOMINI" || fromCart === "LEVANA10") {
+        setVoucherCode(fromCart);
+        setVoucherActive(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleSelectDestination = (d: DestinationOption | null) => {
+    setDestination(d);
+    setCityProvince(d ? destinationArea(d) : "");
+    setPostalCode(d ? destinationZip(d) : "");
+    setFieldErrors((f) => ({ ...f, destination: undefined }));
+  };
 
   const handleSelectShipping = useCallback((rate: ShippingRateOption | null) => {
     setSelectedShipping(rate);
@@ -330,7 +366,7 @@ function CheckoutPageInner(): React.JSX.Element {
       const authUser = sessionData?.session?.user;
 
       if (!authUser) {
-        router.replace("/auth");
+        router.replace(`/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
 
@@ -434,43 +470,22 @@ function CheckoutPageInner(): React.JSX.Element {
             collectedRaw.push({
               id: String(dbRow.menu_id || dbRow.id),
               menu_id: dbRow.menu_id ? String(dbRow.menu_id) : null,
+              __db: true,
               quantity: Number(dbRow.quantity || 1),
             });
           }
         }
       }
 
-      const merged = mergeCheckoutItems(collectedRaw);
+      const merged = mergeCheckoutItems(await enrichDbCartRows(collectedRaw));
 
       if (active) {
-        setItems(
-          merged.length > 0
-            ? merged
-            : [
-                {
-                  id: "burgundy-elegan",
-                  menuId: null,
-                  name: "Mini Pashmina — Burgundy Elegan",
-                  variant: "BURGUNDY ELEGAN",
-                  specText: "Dimensi 160 × 65 cm",
-                  price: 119000,
-                  quantity: 1,
-                  imageUrl: "/images/product-burgundy.png",
-                  tagLabel: "Varian utama",
-                },
-                {
-                  id: "mawar-dusty",
-                  menuId: null,
-                  name: "Mini Pashmina — Dusty Rose",
-                  variant: "DUSTY ROSE",
-                  specText: "Dimensi 160 × 65 cm",
-                  price: 119000,
-                  quantity: 1,
-                  imageUrl: "/images/product-mawar.png",
-                  tagLabel: "Varian Populer",
-                },
-              ]
-        );
+        // Never show sample products: an empty cart goes back to the cart page
+        if (merged.length === 0) {
+          router.replace("/customer/cart");
+          return;
+        }
+        setItems(merged);
         setLoading(false);
       }
     }
@@ -487,8 +502,15 @@ function CheckoutPageInner(): React.JSX.Element {
   const activeCourierService = selectedShipping?.service || "REG";
   const activeCourierEta = selectedShipping?.etd
     ? `Estimasi ${selectedShipping.etd} hari kerja • Dari Studio Jakarta Selatan`
-    : "Estimasi 2–3 hari kerja • Dari Studio Jakarta Selatan";
+    : "Pilih kurir untuk melihat estimasi pengiriman";
   const shippingCost = selectedShipping?.cost ?? 0;
+
+  // WhatsApp number: digits only, 62… → 0…, must look like an Indonesian mobile number
+  const normalizedPhone = (() => {
+    let d = recipientPhone.replace(/[^\d]/g, "");
+    if (d.startsWith("62")) d = `0${d.slice(2)}`;
+    return /^08\d{8,12}$/.test(d) ? d : "";
+  })();
 
   const paymentLabelMap: Record<string, string> = {
     qris: "QRIS Dinamis",
@@ -523,7 +545,7 @@ function CheckoutPageInner(): React.JSX.Element {
     } else {
       setVoucherActive(false);
       setErrorMsg(
-        "Kupon tidak berlaku. Gunakan kode HELLOMINI untuk diskon 10%."
+        "Kode voucher tidak berlaku. Periksa lagi penulisannya ya."
       );
     }
   };
@@ -544,19 +566,29 @@ function CheckoutPageInner(): React.JSX.Element {
 
     if (!contactEmail.trim()) {
       setErrorMsg(
-        "Mohon isi alamat email aktif untuk pengiriman nota digital."
+        "Isi alamat email yang aktif supaya kami bisa menghubungimu soal pesanan ini."
       );
       return;
     }
 
-    if (!recipientName.trim() || !shippingAddress.trim()) {
-      setErrorMsg("Mohon lengkapi nama penerima dan alamat pengiriman.");
+    const errs: { phone?: string; address?: string; destination?: string } = {};
+    if (!normalizedPhone) errs.phone = "Isi nomor WhatsApp aktif, contoh 0812 3456 7890.";
+    if (!shippingAddress.trim()) errs.address = "Isi alamat lengkap (jalan, nomor rumah/kosan, RT/RW).";
+    if (!destination) errs.destination = "Pilih kelurahan / kecamatan tujuan.";
+    setFieldErrors(errs);
+    if (!recipientName.trim() || Object.keys(errs).length) {
+      setErrorMsg(
+        !recipientName.trim()
+          ? "Mohon isi nama penerima."
+          : "Mohon lengkapi data alamat pengiriman yang ditandai merah."
+      );
+      document.getElementById("checkout-address")?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
 
     if (!selectedShipping) {
       setErrorMsg(
-        "Mohon pilih tujuan dan layanan kurir RajaOngkir terlebih dahulu."
+        "Mohon pilih kurir pengiriman terlebih dahulu."
       );
       return;
     }
@@ -570,9 +602,9 @@ function CheckoutPageInner(): React.JSX.Element {
         authUserId: activeAuthId,
         fullName: recipientName.trim(),
         email: contactEmail.trim(),
-        phone: recipientPhone.trim() || "-",
+        phone: normalizedPhone,
         address: fullAddress,
-        city: cityProvince.trim(),
+        city: cityProvince.trim().slice(0, 200),
         orderTotal: totalPayment,
       });
 
@@ -586,8 +618,11 @@ function CheckoutPageInner(): React.JSX.Element {
       return;
     }
 
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    const orderNumber = `LS-2026-${randomNum}`;
+    // hard-to-guess order number (crypto random), e.g. LS-2026-K7Q2XM
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const rnd = crypto.getRandomValues(new Uint8Array(6));
+    const randomNum = [...rnd].map((b) => alphabet[b % alphabet.length]).join("");
+    const orderNumber = `LS-${new Date().getFullYear()}-${randomNum}`;
     const orderCode = `#${orderNumber}`;
     const trxCode = `TRX-${randomNum}-${Date.now().toString().slice(-4)}`;
     const paymentMethodText =
@@ -621,12 +656,12 @@ function CheckoutPageInner(): React.JSX.Element {
         order_code: orderCode,
         customer_id: customerId,
         user_id: activeAuthId,
-        customer_name: recipientName.trim(),
-        customer_phone: recipientPhone.trim() || "-",
-        customer_email: contactEmail.trim(),
-        customer_note: courierNote.trim(),
+        customer_name: recipientName.trim().slice(0, 100),
+        customer_phone: normalizedPhone,
+        customer_email: contactEmail.trim().slice(0, 254),
+        customer_note: courierNote.trim().slice(0, 300),
         city: cityProvince.trim(),
-        shipping_address: fullAddress,
+        shipping_address: fullAddress.slice(0, 600),
         item_title: itemTitleSummary,
         item_meta: itemMetaSummary,
         item_image: cleanPrimaryImage || null,
@@ -680,7 +715,7 @@ function CheckoutPageInner(): React.JSX.Element {
       order_code: orderCode,
       customer_name: recipientName.trim(),
       customer_meta: `${contactEmail.trim()} • ${
-        recipientPhone.trim() || "-"
+        normalizedPhone
       }`,
       payment_method: paymentMethodText,
       channel_detail: channelDetailText,
@@ -722,11 +757,10 @@ function CheckoutPageInner(): React.JSX.Element {
       courier_eta: activeCourierEta,
       shipping_eta: activeCourierEta,
       contact_email: contactEmail.trim(),
-      send_whatsapp_updates: sendWhatsappUpdates,
       customer_name: recipientName.trim(),
       recipient_name: recipientName.trim(),
-      customer_phone: recipientPhone.trim() || "-",
-      recipient_phone: recipientPhone.trim() || "-",
+      customer_phone: normalizedPhone,
+      recipient_phone: normalizedPhone,
       city: cityProvince.trim(),
       customer_note: courierNote.trim(),
       shipping_address: fullAddress,
@@ -766,33 +800,41 @@ function CheckoutPageInner(): React.JSX.Element {
     }
 
     try {
+      const { data: paySession } = await supabase.auth.getSession();
       const payRes = await fetch("/api/payment/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${paySession?.session?.access_token || ""}` },
         body: JSON.stringify({
           orderId: orderNumber,
+          // lets the server re-quote the exact shipping service (prices are verified server-side)
+          destinationId: destination ? String(destination.id) : undefined,
+          courierCode: selectedShipping?.code,
+          service: selectedShipping?.service,
           grossAmount: totalPayment,
           customerName: recipientName.trim(),
           customerEmail: contactEmail.trim(),
+          customerPhone: normalizedPhone,
           paymentMethod: paymentMethodId,
+          bankCode: vaBank,
         }),
       });
 
       const payJson = await payRes.json();
       setSubmitting(false);
 
-      if (payJson?.redirectUrl) {
-        window.location.href = payJson.redirectUrl;
-        return;
+      // Always continue to the payment page: it shows the QRIS / VA instructions,
+      // or explains why the gateway could not create them (never skip payment).
+      try {
+        if (payJson?.mode) {
+          window.sessionStorage.setItem(`levana_pay_${orderNumber}`, JSON.stringify(payJson));
+        }
+      } catch {
+        // abaikan jika penyimpanan sesi gagal
       }
-
-      router.push(
-        payJson?.paymentUrl ||
-          `/customer/orders?order=${encodeURIComponent(orderNumber)}`
-      );
+      router.push(`/customer/pay/${encodeURIComponent(orderNumber)}`);
     } catch {
       setSubmitting(false);
-      router.push(`/customer/orders?order=${encodeURIComponent(orderNumber)}`);
+      router.push(`/customer/pay/${encodeURIComponent(orderNumber)}`);
     }
   };
 
@@ -816,192 +858,50 @@ function CheckoutPageInner(): React.JSX.Element {
       .join("") || "NI";
 
   return (
-    <div className="min-h-screen bg-[#f7f1ea] text-[#241712]">
-      <div className="bg-[#7a1212] px-4 py-1.5 text-center text-[10px] font-semibold tracking-wider text-[#fdf7f2] uppercase">
-        PENGIRIMAN CEPAT SE-INDONESIA • DISKON 10% ORDER PERTAMA: KODE
-        &lsquo;HELLOMINI&rsquo;
-      </div>
+    <PublicLayout>
+      <div className="text-ink">
 
-      <header className="sticky top-0 z-30 border-b border-[#e8ddd0] bg-[#fbf7f2]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link href="/customer/dashboard" className="leading-none">
-            <span className="font-serif text-lg font-bold tracking-wide text-[#7a1212]">
-              LEVANA
-            </span>
-            <span className="ml-1 text-[10px] font-semibold tracking-widest text-[#8c776b] uppercase">
-              - STUDIO
-            </span>
-          </Link>
+      <div className="container-page pt-6 pb-20">
+        <Breadcrumb items={[{ label: "Beranda", href: "/" }, { label: "Keranjang", href: "/customer/cart" }, { label: "Checkout" }]} />
 
-          <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-wider text-[#523f36] uppercase md:flex">
-            <Link href="/customer/dashboard" className="hover:text-[#7a1212]">
-              BERANDA
-            </Link>
-            <Link href="/shop" className="hover:text-[#7a1212]">
-              BELANJA
-            </Link>
-            <Link href="/style" className="hover:text-[#7a1212]">
-              INSPIRASI GAYA
-            </Link>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              PANDUAN
-            </Link>
-            <Link href="/about" className="hover:text-[#7a1212]">
-              TENTANG KAMI
-            </Link>
-          </nav>
-
-          <div
-            ref={profileRef}
-            className="relative flex items-center gap-2.5 text-[#46342c]"
-          >
-            <Link
-              href="/shop"
-              aria-label="Cari produk"
-              className="rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <Search className="h-4 w-4 text-[#241712]" />
-            </Link>
-
-            <Link
-              href="/customer/cart"
-              aria-label="Keranjang belanja"
-              className="relative rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <ShoppingBag className="h-4 w-4 text-[#241712]" />
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#7a1212] px-1 text-[9px] font-bold text-white">
-                {totalQty}
-              </span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-expanded={menuOpen}
-              className="inline-flex items-center gap-2.5 rounded-full border border-[#dfd2c3] bg-white py-1 pr-3 pl-1.5 text-left transition hover:border-[#7a1212]"
-            >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={fullName}
-                  className="h-7 w-7 rounded-full object-cover"
-                />
-              ) : (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7a1212] text-[10px] font-bold tracking-wide text-white">
-                  {initials}
-                </span>
-              )}
-              <span className="hidden leading-tight sm:block">
-                <span className="block text-[11px] font-bold text-[#241712]">
-                  Hi, {firstName}
-                </span>
-                <span className="block text-[10px] text-[#8c776b]">
-                  Member Levana
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-[#523f36] transition-transform ${
-                  menuOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {menuOpen && (
-              <div className="absolute top-full right-0 z-40 mt-2 w-60 overflow-hidden rounded-2xl border border-[#e7dcd0] bg-white shadow-lg">
-                <div className="border-b border-[#f0e6da] px-4 py-3">
-                  <p className="truncate text-xs font-bold text-[#241712]">
-                    {fullName}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-[#8c776b]">
-                    {email || "member@levanastudio.id"}
-                  </p>
-                </div>
-
-                <div className="divide-y divide-[#f5ede3] text-xs">
-                  <Link
-                    href="/customer/profile"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2.5 text-[#3b2a22] transition hover:bg-[#fbf7f2]"
-                  >
-                    <User className="h-4 w-4 text-[#7a1212]" />
-                    <span>Profil Saya</span>
-                  </Link>
-
-                  <Link
-                    href="/customer/orders"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2.5 text-[#3b2a22] transition hover:bg-[#fbf7f2]"
-                  >
-                    <ClipboardList className="h-4 w-4 text-[#7a1212]" />
-                    <span>Pesanan Saya</span>
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left font-semibold text-[#7a1212] transition hover:bg-[#fff8f8]"
-                  >
-                    <LogOut className="h-4 w-4 text-[#7a1212]" />
-                    <span>Log Out</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-14 sm:px-6">
-        <div className="text-[9px] font-bold tracking-wider text-[#8c776b] uppercase">
-          <Link href="/customer/dashboard" className="hover:text-[#7a1212]">
-            BERANDA
-          </Link>
-          <span className="mx-1.5">/</span>
-          <Link href="/customer/cart" className="hover:text-[#7a1212]">
-            KERANJANG
-          </Link>
-          <span className="mx-1.5">/</span>
-          <span className="text-[#7a1212]">CHECKOUT</span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-[#e7dcd0] bg-white p-4 sm:grid-cols-3 sm:items-center">
+        <div className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-3 sm:items-center">
           <div className="flex items-center gap-3">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e8f3ec] text-emerald-700">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success-soft text-success">
               <Check className="h-3.5 w-3.5" />
             </span>
             <div className="leading-tight">
-              <p className="text-[9px] font-bold tracking-wider text-emerald-700 uppercase">
+              <p className="text-2xs font-semibold tracking-caps text-success uppercase">
                 TAHAP 1
               </p>
-              <p className="text-xs font-bold text-[#241712]">
+              <p className="text-xs font-semibold text-ink">
                 Keranjang Belanja
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7a1212] text-xs font-bold text-white">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">
               2
             </span>
             <div className="leading-tight">
-              <p className="text-[9px] font-bold tracking-wider text-[#7a1212] uppercase">
+              <p className="text-2xs font-semibold tracking-caps text-brand uppercase">
                 SEDANG AKTIF
               </p>
-              <p className="text-xs font-bold text-[#7a1212]">
+              <p className="text-xs font-semibold text-brand">
                 Pengiriman &amp; Pembayaran
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3 opacity-55">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#dfd2c3] bg-[#fbf7f2] text-xs font-bold text-[#8c776b]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle text-xs font-semibold text-ink-2">
               3
             </span>
             <div className="leading-tight">
-              <p className="text-[9px] font-bold tracking-wider text-[#8c776b] uppercase">
+              <p className="text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                 TAHAP 3
               </p>
-              <p className="text-xs font-semibold text-[#6b584e]">
+              <p className="text-xs font-semibold text-ink-2">
                 Pesanan Saya &amp; Detail
               </p>
             </div>
@@ -1009,46 +909,47 @@ function CheckoutPageInner(): React.JSX.Element {
         </div>
 
         <div className="mt-6">
-          <p className="text-[9px] font-bold tracking-widest text-[#7a1212] uppercase">
+          <p className="text-2xs font-semibold tracking-caps text-brand uppercase">
             PRESISI &amp; KEANGGUNAN HARIAN
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-bold text-[#241712]">
+          <h1 className="mt-1 font-serif text-3xl text-ink font-medium">
             Checkout Pembayaran
           </h1>
-          <p className="mt-1 text-xs text-[#6b584e]">
+          <p className="mt-1 text-xs text-ink-2">
             Lengkapi alamat pengiriman dan pilih metode pembayaran untuk
-            menyelesaikan pesanan Mini Pashmina Micro-Modal Anda.
+            menyelesaikan pesanan Mini Pashmina-mu.
           </p>
         </div>
 
         {loading ? (
-          <div className="mt-6 rounded-2xl border border-[#e7dcd0] bg-white p-10 text-center text-xs text-[#7c6a60]">
+          <div className="mt-6 rounded-2xl border border-line bg-surface p-10 text-center text-xs text-ink-2">
             Memuat data checkout...
           </div>
         ) : (
           <form
+            noValidate
             onSubmit={handlePayNow}
             className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12"
           >
             <div className="space-y-5 lg:col-span-7">
-              <section className="rounded-2xl border border-[#e7dcd0] bg-white p-5">
-                <div className="flex items-center justify-between gap-2 border-b border-[#f2e8dc] pb-3.5">
+              <section className="rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-3.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#f9e7e7] text-[11px] font-bold text-[#7a1212]">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-soft text-xs font-semibold text-brand">
                       A
                     </span>
-                    <h2 className="font-serif text-base font-bold text-[#241712]">
+                    <h2 className="text-base font-medium text-ink">
                       Informasi Kontak
                     </h2>
                   </div>
-                  <span className="rounded bg-[#fbf7f2] px-2.5 py-1 text-[9px] font-bold tracking-wider text-[#8c776b] uppercase">
+                  <span className="rounded bg-subtle px-2.5 py-1 text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                     AKUN TERVERIFIKASI
                   </span>
                 </div>
 
                 <div className="mt-4">
-                  <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                    ALAMAT EMAIL KAMPUS / PRIBADI
+                  <label className="label">
+                    Alamat email kampus / pribadi
                   </label>
                   <div className="relative mt-1.5">
                     <input
@@ -1057,168 +958,178 @@ function CheckoutPageInner(): React.JSX.Element {
                       onChange={(e) => setContactEmail(e.target.value)}
                       required
                       placeholder="nama@mahasiswa.upnvj.ac.id"
-                      className="w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] py-2.5 pr-9 pl-3.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
+                      className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-9 pl-3.5 text-ink"
                     />
-                    <Mail className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8a7e]" />
+                    <Mail className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
                   </div>
                 </div>
 
-                <label className="mt-3.5 flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#f2e8dc] bg-[#fffdfb] px-3.5 py-2.5 text-[11px] text-[#3b2a22]">
-                  <input
-                    type="checkbox"
-                    checked={sendWhatsappUpdates}
-                    onChange={(e) => setSendWhatsappUpdates(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded accent-[#7a1212]"
-                  />
-                  <span className="flex-1">
-                    Kirim nota digital, nomor resi otomatis &amp; update tracking
-                    ke WhatsApp
-                  </span>
-                  <MessageCircle className="h-3.5 w-3.5 text-[#8c776b]" />
-                </label>
               </section>
 
-              <section className="rounded-2xl border border-[#e7dcd0] bg-white p-5">
-                <div className="flex items-center justify-between gap-2 border-b border-[#f2e8dc] pb-3.5">
+              <section id="checkout-address" className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-3.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#f9e7e7] text-[11px] font-bold text-[#7a1212]">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-soft text-xs font-semibold text-brand">
                       B
                     </span>
-                    <h2 className="font-serif text-base font-bold text-[#241712]">
-                      Alamat Pengiriman
+                    <h2 className="text-base font-medium text-ink">
+                      Alamat pengiriman
                     </h2>
                   </div>
-                  <Link
-                    href="/customer/profile"
-                    className="text-[9px] font-bold tracking-wider text-[#7a1212] uppercase hover:underline"
-                  >
-                    GANTI ALAMAT
-                  </Link>
                 </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                      NAMA LENGKAP PENERIMA
-                    </label>
+                    <label className="label" htmlFor="co-name">Nama penerima</label>
                     <input
+                      id="co-name"
                       type="text"
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
                       required
-                      className="mt-1.5 w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] px-3.5 py-2.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
+                      autoComplete="name"
+                      className="input"
                     />
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                      NO. WHATSAPP AKTIF
+                    <label className="label" htmlFor="co-phone">
+                      No. WhatsApp aktif
                     </label>
                     <input
-                      type="text"
+                      id="co-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={recipientPhone}
-                      onChange={(e) => setRecipientPhone(e.target.value)}
-                      placeholder="0812-8900-1190"
-                      className="mt-1.5 w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] px-3.5 py-2.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
+                      onChange={(e) => {
+                        setRecipientPhone(e.target.value);
+                        setFieldErrors((f) => ({ ...f, phone: undefined }));
+                      }}
+                      required
+                      placeholder="0812 3456 7890"
+                      aria-invalid={fieldErrors.phone ? true : undefined}
+                      className={`input ${fieldErrors.phone ? "input-error" : ""}`}
                     />
+                    {fieldErrors.phone ? (
+                      <p className="field-error">{fieldErrors.phone}</p>
+                    ) : (
+                      <p className="field-help">Dipakai kurir untuk menghubungimu.</p>
+                    )}
                   </div>
                 </div>
 
-                <div className="mt-3.5">
-                  <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                    ALAMAT LENGKAP (KOSAN, GEDUNG, NO. KAMAR, JALAN)
+                <div className="mt-4">
+                  <label className="label" htmlFor="co-address">
+                    Alamat lengkap
                   </label>
                   <textarea
+                    id="co-address"
                     rows={2}
                     value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
+                    onChange={(e) => {
+                      setShippingAddress(e.target.value);
+                      setFieldErrors((f) => ({ ...f, address: undefined }));
+                    }}
                     required
-                    placeholder="Jalan, nomor rumah / kosan, RT/RW, kelurahan, kecamatan..."
-                    className="mt-1.5 w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] px-3.5 py-2.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
+                    autoComplete="street-address"
+                    placeholder="Nama jalan, nomor rumah / kosan / kamar, RT/RW, patokan"
+                    aria-invalid={fieldErrors.address ? true : undefined}
+                    className={`input h-auto py-2.5 ${fieldErrors.address ? "input-error" : ""}`}
                   />
+                  {fieldErrors.address && <p className="field-error">{fieldErrors.address}</p>}
                 </div>
 
-                <div className="mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                <div className="mt-4">
+                  <label className="label">Kelurahan / kecamatan</label>
+                  <DestinationPicker
+                    value={destination}
+                    onChange={handleSelectDestination}
+                    invalid={Boolean(fieldErrors.destination)}
+                  />
+                  {fieldErrors.destination ? (
+                    <p className="field-error">{fieldErrors.destination}</p>
+                  ) : (
+                    !destination && <p className="field-help">Ketik minimal 3 huruf. Ongkir dihitung dari pilihan ini.</p>
+                  )}
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                      KOTA / KABUPATEN &amp; PROVINSI
-                    </label>
+                    <label className="label" htmlFor="co-city">Kota / kabupaten &amp; provinsi</label>
                     <input
+                      id="co-city"
                       type="text"
-                      value={cityProvince}
-                      onChange={(e) => setCityProvince(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] px-3.5 py-2.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
+                      value={destination ? [destination.city_name, destination.province_name].filter(Boolean).map((x) => String(x).toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())).join(", ") || cityProvince : ""}
+                      readOnly
+                      tabIndex={-1}
+                      placeholder="Terisi otomatis"
+                      className="input bg-subtle text-ink-2"
                     />
                   </div>
                   <div>
-                    <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                      KODE POS
-                    </label>
+                    <label className="label" htmlFor="co-zip">Kode pos</label>
                     <input
+                      id="co-zip"
                       type="text"
+                      inputMode="numeric"
+                      maxLength={5}
                       value={postalCode}
-                      onChange={(e) => setPostalCode(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] px-3.5 py-2.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
+                      onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                      readOnly={Boolean(destination && destinationZip(destination))}
+                      placeholder="Terisi otomatis"
+                      className={`input num ${destination && destinationZip(destination) ? "bg-subtle text-ink-2" : ""}`}
                     />
                   </div>
                 </div>
 
-                <div className="mt-3.5">
-                  <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
-                    CATATAN KHUSUS UNTUK KURIR (OPSIONAL)
+                <div className="mt-4">
+                  <label className="label" htmlFor="co-note">
+                    Catatan untuk kurir <span className="font-normal text-ink-3">(opsional)</span>
                   </label>
-                  <div className="relative mt-1.5">
-                    <input
-                      type="text"
-                      value={courierNote}
-                      onChange={(e) => setCourierNote(e.target.value)}
-                      placeholder="Titip di pos sekuriti / meja paket lobi jika sedang kelas kuliah"
-                      className="w-full rounded-xl border border-[#dfd2c3] bg-[#fbf7f2] py-2.5 pr-9 pl-3.5 text-xs text-[#241712] outline-none focus:border-[#7a1212]"
-                    />
-                    <MapPin className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-[#9c8a7e]" />
-                  </div>
+                  <input
+                    id="co-note"
+                    type="text"
+                    value={courierNote}
+                    onChange={(e) => setCourierNote(e.target.value)}
+                    placeholder="Titip di pos sekuriti / meja paket lobi jika sedang kelas"
+                    className="input"
+                  />
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-[#e7dcd0] bg-white p-5">
-                <div className="flex items-center justify-between gap-2 border-b border-[#f2e8dc] pb-3.5">
+              <section className="rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-3.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#f9e7e7] text-[11px] font-bold text-[#7a1212]">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-soft text-xs font-semibold text-brand">
                       C
                     </span>
-                    <h2 className="font-serif text-base font-bold text-[#241712]">
-                      Opsi Pengiriman Cepat
+                    <h2 className="text-base font-medium text-ink">
+                      Opsi pengiriman
                     </h2>
                   </div>
-                  <span className="text-[9px] font-bold tracking-wider text-[#8c776b] uppercase">
-                    RAJAONGKIR • TERBAYAR
-                  </span>
+                  <span className="text-xs text-ink-3">via RajaOngkir</span>
                 </div>
-
-                <p className="mt-3 text-[11px] text-[#7c6a60]">
-                  Pengiriman diproses hari yang sama dari Studio Jakarta
-                  Selatan dengan taksiran ongkir RajaOngkir.
-                </p>
-
-                <div className="mt-3.5">
-                  <ShippingEstimator
-  totalItems={totalQty}
-  selectShippingAction={handleSelectShipping}
-/>
+                <div className="mt-4">
+                  <ShippingRates
+                    destination={destination}
+                    totalItems={totalQty}
+                    selectShippingAction={handleSelectShipping}
+                  />
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-[#e7dcd0] bg-white p-5">
-                <div className="flex items-center justify-between gap-2 border-b border-[#f2e8dc] pb-3.5">
+              <section className="rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-3.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#f9e7e7] text-[11px] font-bold text-[#7a1212]">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-soft text-xs font-semibold text-brand">
                       D
                     </span>
-                    <h2 className="font-serif text-base font-bold text-[#241712]">
+                    <h2 className="text-base font-medium text-ink">
                       Metode Pembayaran
                     </h2>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[9px] font-bold tracking-wider text-[#8c776b] uppercase">
-                    <Lock className="h-3 w-3 text-[#7a1212]" />
+                  <span className="inline-flex items-center gap-1 text-2xs font-semibold tracking-caps text-ink-2 uppercase">
+                    <Lock className="h-3 w-3 text-brand" />
                     <span>TERENKRIPSI AMAN</span>
                   </span>
                 </div>
@@ -1235,8 +1146,8 @@ function CheckoutPageInner(): React.JSX.Element {
                     }}
                     className={`cursor-pointer rounded-xl border p-3.5 transition ${
                       paymentMethodId === "qris"
-                        ? "border-[#7a1212] bg-[#fff8f8]"
-                        : "border-[#e7dcd0] bg-[#fbf7f2]"
+                        ? "border-brand bg-brand-soft"
+                        : "border-line bg-subtle"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1244,39 +1155,39 @@ function CheckoutPageInner(): React.JSX.Element {
                         <span
                           className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                             paymentMethodId === "qris"
-                              ? "border-[#7a1212]"
-                              : "border-[#b8a597]"
+                              ? "border-brand"
+                              : "border-line-strong"
                           }`}
                         >
                           {paymentMethodId === "qris" && (
-                            <span className="h-2 w-2 rounded-full bg-[#7a1212]" />
+                            <span className="h-2 w-2 rounded-full bg-brand" />
                           )}
                         </span>
                         <div>
-                          <p className="text-xs font-bold text-[#241712]">
+                          <p className="text-xs font-semibold text-ink">
                             QRIS (Semua E-Wallet &amp; Mobile Banking)
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#6b584e]">
+                          <p className="mt-0.5 text-xs text-ink-2">
                             GoPay, OVO, ShopeePay, DANA, BCA Mobile, Livin
                             Mandiri
                           </p>
                         </div>
                       </div>
-                      <span className="rounded bg-[#e8f3ec] px-2 py-0.5 text-[8px] font-bold tracking-wider text-emerald-700 uppercase">
+                      <span className="rounded bg-success-soft px-2 py-0.5 text-2xs font-semibold tracking-caps text-success uppercase">
                         BEBAS BIAYA ADMIN
                       </span>
                     </div>
 
                     {paymentMethodId === "qris" && (
-                      <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-[#edd9d9] bg-white p-3 text-[11px] leading-relaxed text-[#523f36]">
-                        <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-[#7a1212]" />
+                      <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-brand/20 bg-surface p-3 text-xs leading-relaxed text-ink-2">
+                        <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                         <div>
-                          <p className="text-[9px] font-bold tracking-wider text-[#7a1212] uppercase">
+                          <p className="text-2xs font-semibold tracking-caps text-brand uppercase">
                             INSTRUKSI PEMBAYARAN OTOMATIS
                           </p>
                           <p className="mt-0.5">
                             Transaksi akan diproses melalui payment gateway
-                            setelah Anda mengklik tombol{" "}
+                            setelah kamu menekan tombol{" "}
                             <strong>&lsquo;Bayar Sekarang&rsquo;</strong>.
                           </p>
                         </div>
@@ -1289,91 +1200,74 @@ function CheckoutPageInner(): React.JSX.Element {
                     onClick={() => setPaymentMethodId("va")}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition ${
                       paymentMethodId === "va"
-                        ? "border-[#7a1212] bg-[#fff8f8]"
-                        : "border-[#e7dcd0] bg-[#fbf7f2]"
+                        ? "border-brand bg-brand-soft"
+                        : "border-line bg-subtle"
                     }`}
                   >
                     <div className="flex items-start gap-3">
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                           paymentMethodId === "va"
-                            ? "border-[#7a1212]"
-                            : "border-[#b8a597]"
+                            ? "border-brand"
+                            : "border-line-strong"
                         }`}
                       >
                         {paymentMethodId === "va" && (
-                          <span className="h-2 w-2 rounded-full bg-[#7a1212]" />
+                          <span className="h-2 w-2 rounded-full bg-brand" />
                         )}
                       </span>
                       <div>
-                        <p className="text-xs font-bold text-[#241712]">
+                        <p className="text-xs font-semibold text-ink">
                           Transfer Virtual Account (Verifikasi Instan)
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[#6b584e]">
+                        <p className="mt-0.5 text-xs text-ink-2">
                           BCA, Mandiri, BNI, BRI, Permata Bank
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
-                      <span className="rounded border border-[#dfd2c3] bg-white px-1.5 py-0.5 text-[8px] font-bold text-[#523f36]">
+                      <span className="rounded border border-line-strong bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-2">
                         BCA
                       </span>
-                      <span className="rounded border border-[#dfd2c3] bg-white px-1.5 py-0.5 text-[8px] font-bold text-[#523f36]">
-                        MANDIRI
+                      <span className="rounded border border-line-strong bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-2">
+                        Mandiri
                       </span>
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethodId("card")}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3.5 text-left transition ${
-                      paymentMethodId === "card"
-                        ? "border-[#7a1212] bg-[#fff8f8]"
-                        : "border-[#e7dcd0] bg-[#fbf7f2]"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <span
-                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                          paymentMethodId === "card"
-                            ? "border-[#7a1212]"
-                            : "border-[#b8a597]"
-                        }`}
-                      >
-                        {paymentMethodId === "card" && (
-                          <span className="h-2 w-2 rounded-full bg-[#7a1212]" />
-                        )}
-                      </span>
-                      <div>
-                        <p className="text-xs font-bold text-[#241712]">
-                          Kartu Debit / Kredit Online
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[#6b584e]">
-                          Visa, Mastercard, JCB berlogo 3D Secure OTP
-                        </p>
-                      </div>
+                  {paymentMethodId === "va" && (
+                    <div className="flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3">
+                      <p className="w-full text-xs font-semibold text-ink-2">
+                        Pilih bank
+                      </p>
+                      {["BCA", "MANDIRI", "BNI", "BRI", "PERMATA"].map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => setVaBank(b)}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                            vaBank === b
+                              ? "border-brand bg-brand-soft text-brand"
+                              : "border-line bg-subtle text-ink-2"
+                          }`}
+                        >
+                          {b}
+                        </button>
+                      ))}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="rounded border border-[#dfd2c3] bg-white px-1.5 py-0.5 text-[8px] font-bold text-[#523f36]">
-                        VISA
-                      </span>
-                      <span className="rounded border border-[#dfd2c3] bg-white px-1.5 py-0.5 text-[8px] font-bold text-[#523f36]">
-                        MASTER
-                      </span>
-                    </div>
-                  </button>
+                  )}
+
                 </div>
               </section>
             </div>
 
             <div className="lg:col-span-5">
-              <section className="sticky top-20 rounded-2xl border border-[#e7dcd0] bg-white p-5">
-                <div className="flex items-center justify-between border-b border-[#f2e8dc] pb-3.5">
-                  <h2 className="font-serif text-base font-bold text-[#241712]">
+              <section className="sticky top-20 rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-center justify-between border-b border-line pb-3.5">
+                  <h2 className="text-base font-medium text-ink">
                     Ringkasan Pesanan
                   </h2>
-                  <span className="rounded bg-[#fbf7f2] px-2.5 py-1 text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
+                  <span className="rounded bg-subtle px-2.5 py-1 text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                     {totalQty} ITEM
                   </span>
                 </div>
@@ -1382,37 +1276,37 @@ function CheckoutPageInner(): React.JSX.Element {
                   {items.map((item, idx) => (
                     <div
                       key={`${item.id}-${item.variant}-${idx}`}
-                      className="flex items-start justify-between gap-3 border-b border-[#f5ede3] pb-3.5 last:border-b-0 last:pb-0"
+                      className="flex items-start justify-between gap-3 border-b border-line pb-3.5 last:border-b-0 last:pb-0"
                     >
                       <div className="flex items-start gap-3">
-                        <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-lg border border-[#e7dcd0] bg-[#efe6db]">
+                        <div className="relative h-14 w-12 shrink-0 overflow-hidden rounded-lg border border-line bg-subtle">
                           <img
                             src={item.imageUrl}
                             alt={item.name}
                             className="h-full w-full object-cover"
                           />
-                          <span className="absolute right-1 bottom-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#241712] px-1 text-[9px] font-bold text-white">
+                          <span className="absolute right-1 bottom-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ink px-1 text-2xs font-semibold text-white">
                             {item.quantity}
                           </span>
                         </div>
                         <div>
-                          <p className="text-[8px] font-bold tracking-wider text-[#8c776b] uppercase">
+                          <p className="text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                             100% MICRO-MODAL
                           </p>
-                          <p className="font-serif text-xs font-bold text-[#241712]">
+                          <p className="text-xs font-medium text-ink">
                             {item.name}
                           </p>
-                          <p className="text-[10px] text-[#7c6a60]">
+                          <p className="text-2xs text-ink-2">
                             {item.variant} • {item.specText}
                           </p>
-                          <p className="mt-1 text-xs font-bold text-[#241712]">
+                          <p className="mt-1 text-xs font-semibold text-ink">
                             {formatRupiah(item.price * item.quantity)}
                           </p>
                         </div>
                       </div>
 
                       {item.tagLabel && (
-                        <span className="shrink-0 text-[9px] font-medium text-[#8c776b]">
+                        <span className="shrink-0 text-2xs font-medium text-ink-2">
                           {item.tagLabel}
                         </span>
                       )}
@@ -1420,103 +1314,105 @@ function CheckoutPageInner(): React.JSX.Element {
                   ))}
                 </div>
 
-                <div className="mt-4 rounded-xl border border-[#edd9d9] bg-[#fffaf9] p-3">
-                  <p className="text-[8px] font-bold tracking-wider text-[#8c776b] uppercase">
-                    KUPON DISKON TERPASANG
-                  </p>
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Tag className="h-3.5 w-3.5 text-[#7a1212]" />
-                      <div>
-                        <p className="text-[10px] font-bold tracking-wider text-[#7a1212] uppercase">
-                          {voucherCode || "HELLOMINI"}
-                        </p>
-                        <p className="text-[10px] text-[#6b584e]">
-                          Diskon 10% Mahasiswi Baru
-                        </p>
-                      </div>
+                <div className="mt-4 rounded-xl border border-line bg-subtle p-3">
+                  <label htmlFor="voucher-code" className="text-2xs font-semibold tracking-caps text-ink-2 uppercase">
+                    Punya kode voucher?
+                  </label>
+                  {voucherActive ? (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-brand/20 bg-brand-soft px-3 py-2">
+                      <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand">
+                        <Tag className="h-3.5 w-3.5" /> {voucherCode} · diskon 10%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVoucherActive(false);
+                          setVoucherCode("");
+                          try { window.localStorage.removeItem("levana_active_voucher"); } catch { /* ignore */ }
+                        }}
+                        className="text-2xs font-semibold text-brand underline-offset-2 hover:underline"
+                      >
+                        Hapus
+                      </button>
                     </div>
-                    <span className="rounded bg-[#e8f3ec] px-2 py-0.5 text-[8px] font-bold tracking-wider text-emerald-700 uppercase">
-                      {voucherActive ? "AKTIF" : "NONAKTIF"}
-                    </span>
-                  </div>
-
-                  <div className="mt-2.5 flex gap-1.5">
-                    <input
-                      type="text"
-                      value={voucherCode}
-                      onChange={(e) => setVoucherCode(e.target.value)}
-                      placeholder="Kode kupon"
-                      className="flex-1 rounded-lg border border-[#dfd2c3] bg-white px-2.5 py-1.5 text-[11px] text-[#241712] outline-none focus:border-[#7a1212]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyVoucher}
-                      className="rounded-lg border border-[#dfd2c3] bg-white px-2.5 py-1.5 text-[9px] font-bold tracking-wider text-[#523f36] uppercase hover:border-[#7a1212] hover:text-[#7a1212]"
-                    >
-                      TERAPKAN
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="mt-1.5 flex gap-1.5">
+                      <input
+                        id="voucher-code"
+                        type="text"
+                        value={voucherCode}
+                        onChange={(e) => setVoucherCode(e.target.value)}
+                        placeholder="Masukkan kode"
+                        className="h-8 rounded-sm border border-line-strong bg-surface text-sm text-ink uppercase outline-none transition-colors placeholder:normal-case placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 flex-1 px-2.5 text-ink"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyVoucher}
+                        disabled={!voucherCode.trim()}
+                        className="btn-secondary btn-sm"
+                      >
+                        Terapkan
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {errorMsg && (
-                  <p className="mt-3 rounded-lg bg-[#fff4f4] px-3 py-2 text-[11px] font-medium text-[#7a1212]">
+                  <p className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-xs font-medium text-brand">
                     {errorMsg}
                   </p>
                 )}
 
-                <div className="mt-4 space-y-2 border-t border-[#f2e8dc] pt-3.5 text-[11px]">
-                  <div className="flex justify-between text-[#523f36]">
+                <div className="mt-4 space-y-2 border-t border-line pt-3.5 text-xs">
+                  <div className="flex justify-between text-ink-2">
                     <span>Subtotal Produk ({totalQty} Item)</span>
-                    <span className="font-semibold text-[#241712]">
+                    <span className="font-semibold text-ink">
                       {formatRupiah(subtotal)}
                     </span>
                   </div>
 
-                  <div className="flex justify-between text-[#7a1212]">
-                    <span>
-                      Diskon Promo (10%{" "}
-                      <strong className="uppercase">
-                        {voucherCode || "HELLOMINI"}
-                      </strong>
-                      )
-                    </span>
-                    <span className="font-semibold">
-                      - {formatRupiah(discountAmount)}
-                    </span>
-                  </div>
+                  {voucherActive && (
+                    <div className="flex justify-between text-brand">
+                      <span>
+                        Diskon voucher (<strong className="uppercase">{voucherCode}</strong>)
+                      </span>
+                      <span className="font-semibold">
+                        - {formatRupiah(discountAmount)}
+                      </span>
+                    </div>
+                  )}
 
-                  <div className="flex items-start justify-between text-[#523f36]">
+                  <div className="flex items-start justify-between text-ink-2">
                     <div>
                       <span className="block">
                         Ongkos Kirim ({activeCourierName})
                       </span>
-                      <span className="block text-[9px] text-[#8c776b]">
+                      <span className="block text-2xs text-ink-2">
                         Studio Jaksel → {cityProvince || "Jabodetabek"}
                       </span>
                     </div>
-                    <span className="font-semibold text-[#241712]">
+                    <span className="font-semibold text-ink">
                       {formatRupiah(shippingCost)}
                     </span>
                   </div>
 
-                  <div className="flex justify-between text-[#523f36]">
-                    <span>Biaya Penanganan Sistem</span>
-                    <span className="font-semibold text-[#241712]">
+                  <div className="flex justify-between text-ink-2">
+                    <span>Biaya layanan</span>
+                    <span className="font-semibold text-ink">
                       {formatRupiah(serviceFee)}
                     </span>
                   </div>
 
-                  <div className="flex items-baseline justify-between border-t border-[#e7dcd0] pt-3">
+                  <div className="flex items-baseline justify-between border-t border-line pt-3">
                     <div>
-                      <span className="block text-[10px] font-bold tracking-wider text-[#241712] uppercase">
+                      <span className="block text-2xs font-semibold tracking-caps text-ink uppercase">
                         TOTAL PEMBAYARAN
                       </span>
-                      <span className="block text-[9px] text-[#8c776b]">
-                        Termasuk PPN &amp; Kode Unik Verifikasi
+                      <span className="block text-2xs text-ink-2">
+                        Sudah termasuk ongkir &amp; biaya layanan
                       </span>
                     </div>
-                    <span className="font-serif text-xl font-bold text-[#7a1212]">
+                    <span className="text-xl font-medium text-brand">
                       {formatRupiah(totalPayment)}
                     </span>
                   </div>
@@ -1525,198 +1421,31 @@ function CheckoutPageInner(): React.JSX.Element {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#7a1212] px-4 text-[10px] font-bold tracking-wider text-white uppercase transition hover:bg-[#5e0d0d] disabled:opacity-60"
+                  className="btn-primary btn-lg mt-4 flex w-full"
                 >
                   <span>
                     {submitting
-                      ? "MEMPROSES PEMBAYARAN..."
-                      : `BAYAR SEKARANG — ${formatRupiah(totalPayment)}`}
+                      ? "Memproses pesanan…"
+                      : `Bayar sekarang · ${formatRupiah(totalPayment)}`}
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-4 w-4" />
                 </button>
 
-                <p className="mt-2.5 text-center text-[9px] leading-relaxed text-[#8c776b]">
-                  Dengan menekan tombol, Anda menyetujui Ketentuan Layanan
+                <p className="mt-2.5 text-center text-2xs leading-relaxed text-ink-2">
+                  Dengan menekan tombol, kamu menyetujui{" "}
+                  <Link href="/syarat-ketentuan" target="_blank" className="font-medium text-brand-hover underline-offset-2 hover:underline">
+                    Syarat &amp; Ketentuan
+                  </Link>{" "}
                   Levana Studio.
                 </p>
               </section>
             </div>
           </form>
         )}
-      </main>
+      </div>
 
-      <footer className="border-t border-[#e7dcd0] bg-white pt-10 pb-6 text-xs text-[#6b584e]">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:px-6 md:grid-cols-12">
-          <div className="space-y-2.5 md:col-span-4">
-            <p className="font-serif text-lg font-bold text-[#241712]">
-              Levana Studio
-            </p>
-            <p className="text-[9px] font-semibold tracking-wider text-[#8c776b] uppercase">
-              COMPLETE YOUR LOOK • LEVANA STUDIO
-            </p>
-            <p className="text-[11px] leading-relaxed">
-              Koleksi esensial hijab micro-modal ultra-ringan dengan kurasi
-              siluet presisi untuk keanggunan praktis dan kenyamanan aktif
-              harian mahasiswi.
-            </p>
-            <div className="space-y-1 pt-1 text-[11px]">
-              <p className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>Studio Jakarta Selatan, DKI Jakarta, Indonesia</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>hello@levanastudio.id</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <MessageCircle className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>WhatsApp Concierge: +62 812-8900-1190</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              BELANJA
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Mini Pashmina (160×65 cm)
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Katalog Lengkap
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Bahan Micro-Modal
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Cek Ketersediaan Varian
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              GAYA &amp; KOMUNITAS
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Inspirasi Gaya Kuliah
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Panduan Padu-Padan
-                </Link>
-              </li>
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Lookbook Kampus &amp; Kafe
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Komunitas #LevanaInStyle
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              PANDUAN &amp; BANTUAN
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Perawatan Kain
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Kebijakan Ongkos Kirim
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  FAQ &amp; Pertanyaan Umum
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Garansi 7 Hari Tukar Warna
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              AKUN &amp; TENTANG
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Cerita Brand
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Nilai &amp; Komitmen Studio
-                </Link>
-              </li>
-              <li>
-                <Link href="/customer/profile" className="hover:text-[#7a1212]">
-                  Profil Saya
-                </Link>
-              </li>
-              <li>
-                <Link href="/customer/orders" className="hover:text-[#7a1212]">
-                  Status Pesanan
-                </Link>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-8 flex max-w-6xl flex-col items-center justify-between gap-3 border-t border-[#f0e6da] px-4 pt-4 text-[10px] text-[#8c776b] sm:flex-row sm:px-6">
-          <p>
-            © 2025 Levana Studio. Hak Cipta Dilindungi. Dibuat dengan bangga di
-            Jakarta.
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {["BCA", "MANDIRI", "QRIS", "GOPAY", "JNE", "SICEPAT"].map(
-              (badge) => (
-                <span
-                  key={badge}
-                  className="rounded border border-[#e7dcd0] bg-[#fbf7f2] px-2 py-0.5 text-[9px] font-bold text-[#523f36]"
-                >
-                  {badge}
-                </span>
-              )
-            )}
-          </div>
-          <div className="flex items-center gap-3 uppercase">
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              KEBIJAKAN PRIVASI
-            </Link>
-            <span>•</span>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              SYARAT &amp; KETENTUAN
-            </Link>
-          </div>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </PublicLayout>
   );
 }
 
@@ -1724,7 +1453,7 @@ export default function CustomerCheckoutPage(): React.JSX.Element {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f7f1ea] text-xs text-[#6b584e]">
+        <div className="flex min-h-screen items-center justify-center bg-subtle text-xs text-ink-2">
           Memuat halaman checkout...
         </div>
       }

@@ -50,7 +50,7 @@ export default function CustomerRouteGuard({
 
   if (!allowed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f1ea] text-xs text-[#6b584e]">
+      <div className="flex min-h-screen items-center justify-center bg-subtle text-xs text-ink-2">
         Memverifikasi sesi pelanggan...
       </div>
     );

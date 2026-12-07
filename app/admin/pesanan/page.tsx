@@ -1,4 +1,5 @@
 "use client";
+import { statusLabel } from "@/lib/ui/status";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -134,6 +135,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
   const openDetailModal = (order: OrderRow) => {
     setSelectedOrder(order);
     setResiInput(order.trackingCode || "");
+    setResiHint("");
   };
 
   const syncExpiredOrder = useCallback(
@@ -363,74 +365,51 @@ export default function DaftarPesananPage(): React.JSX.Element {
     currentPage * pageSize
   );
 
-  const handleShipOrder = async (order: OrderRow) => {
-    setProcessingId(order.id);
-    const resiCode =
-      order.trackingCode || `JNE-${Date.now().toString().slice(-8)}`;
+  // Resi selalu diisi admin dari kurir — tidak ada nomor resi buatan sistem.
+  const [resiHint, setResiHint] = useState<string>("");
 
+  const applyResi = async (order: OrderRow, resi: string) => {
+    const nowIso = new Date().toISOString();
+    const subtext = "Paket sedang dalam pengiriman kurir";
     const { error } = await supabase
       .from("orders")
-      .update({
-        status: "Dikirim",
-        tracking_number: resiCode,
-        tracking_code: resiCode,
-        status_subtext: "Paket sedang dalam pengiriman kurir",
-      })
+      .update({ status: "shipped", tracking_number: resi, tracking_code: resi, status_subtext: subtext })
       .eq("id", order.id);
+    if (error) return error;
+    // simpan juga di tabel pengiriman (dibaca halaman pesanan customer)
+    await supabase
+      .from("shippings")
+      .update({ tracking_number: resi, shipping_status: "Dikirim", shipped_date: nowIso, updated_at: nowIso })
+      .eq("order_id", order.id);
+    const patch = { status: "shipped", trackingCode: resi, statusSubtext: subtext };
+    setOrders((prev) => prev.map((item) => (item.id === order.id ? { ...item, ...patch } : item)));
+    setSelectedOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...patch } : prev));
+    return null;
+  };
 
-    if (!error) {
-      setOrders((prev) =>
-        prev.map((item) =>
-          item.id === order.id
-            ? {
-                ...item,
-                status: "Dikirim",
-                trackingCode: resiCode,
-                statusSubtext: "Paket sedang dalam pengiriman kurir",
-              }
-            : item
-        )
-      );
-      setSelectedOrder((prev) =>
-        prev && prev.id === order.id
-          ? {
-              ...prev,
-              status: "Dikirim",
-              trackingCode: resiCode,
-              statusSubtext: "Paket sedang dalam pengiriman kurir",
-            }
-          : prev
-      );
-      setResiInput(resiCode);
+  const handleShipOrder = async (order: OrderRow) => {
+    const resi = (order.trackingCode || "").trim();
+    if (!resi) {
+      // belum ada resi → buka detail & minta admin mengisi resi dari kurir
+      openDetailModal(order);
+      setResiHint("Isi nomor resi dari kurir dulu, lalu klik “Simpan & kirim”. Status berubah jadi Dikirim setelah resi tersimpan.");
+      setTimeout(() => document.getElementById("resi-kurir-input")?.focus(), 150);
+      return;
     }
+    setProcessingId(order.id);
+    await applyResi(order, resi);
     setProcessingId(null);
   };
 
   const handleSaveResi = async (order: OrderRow) => {
     const cleanResi = resiInput.trim();
-    if (!cleanResi) return;
-    setSavingResi(true);
-
-    const { error } = await supabase
-      .from("orders")
-      .update({
-        tracking_number: cleanResi,
-        tracking_code: cleanResi,
-      })
-      .eq("id", order.id);
-
-    if (!error) {
-      setOrders((prev) =>
-        prev.map((item) =>
-          item.id === order.id ? { ...item, trackingCode: cleanResi } : item
-        )
-      );
-      setSelectedOrder((prev) =>
-        prev && prev.id === order.id
-          ? { ...prev, trackingCode: cleanResi }
-          : prev
-      );
+    if (!cleanResi) {
+      setResiHint("Nomor resi belum diisi.");
+      return;
     }
+    setSavingResi(true);
+    const error = await applyResi(order, cleanResi);
+    setResiHint(error ? `Gagal menyimpan resi: ${error.message}` : `Resi ${cleanResi} tersimpan — status pesanan sekarang Dikirim.`);
     setSavingResi(false);
   };
 
@@ -458,72 +437,72 @@ export default function DaftarPesananPage(): React.JSX.Element {
       <div className="space-y-5">
         {/* 4 Kartu Ringkasan */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+          <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase leading-snug">
+              <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase leading-snug">
                 TOTAL SELURUH
                 <br />
                 PESANAN
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6eee5] text-[#6d5a4c]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <ShoppingBag className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-2xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-2xl font-semibold text-ink">
               {evaluatedOrders.length} Pesanan
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#f5e3b3] bg-white p-4">
+          <div className="card p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#9c7324] uppercase leading-snug">
+              <span className="label-caps leading-snug">
                 MENUNGGU
                 <br />
                 PEMBAYARAN
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fef3d6] text-[#b47b14]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <Clock className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-2xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-2xl font-semibold text-ink">
               {waitingCount} Pesanan
             </p>
           </div>
 
-          <div className="rounded-xl border border-sky-200 bg-white p-4">
+          <div className="card p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-sky-700 uppercase leading-snug">
+              <span className="label-caps leading-snug">
                 PERLU DIPROSES
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <Package className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-2xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-2xl font-semibold text-ink">
               {toProcessCount} Pesanan
             </p>
           </div>
 
-          <div className="rounded-xl border border-indigo-200 bg-white p-4">
+          <div className="card p-4">
             <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-indigo-700 uppercase leading-snug">
+              <span className="label-caps leading-snug">
                 DALAM PENGIRIMAN
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <Truck className="h-4 w-4" />
               </div>
             </div>
-            <p className="mt-3 font-serif text-2xl font-bold text-[#2d221b]">
+            <p className="mt-3 text-2xl font-semibold text-ink">
               {shippedCount} Pesanan
             </p>
           </div>
         </div>
 
         {/* Filter & Tab Status */}
-        <section className="rounded-xl border border-[#eee3d9] bg-white p-4 space-y-3.5">
+        <section className="rounded-xl border border-line bg-surface p-4 space-y-3.5">
           <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#897a70]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-3" />
               <input
                 type="text"
                 value={searchQuery}
@@ -532,19 +511,19 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   setPage(1);
                 }}
                 placeholder="Cari nomor pesanan, resi, atau nama customer..."
-                className="w-full rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] py-2.5 pr-3.5 pl-10 text-xs text-[#2d221b] placeholder:text-[#9c8e83] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3.5 pl-10 text-ink"
               />
             </div>
 
             <div className="relative md:w-52">
-              <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
               <select
                 value={dateRangeFilter}
                 onChange={(e) => {
                   setDateRangeFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2.5 pr-7 pl-9 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-7 pl-9 font-medium text-ink"
               >
                 <option value="Semua">Semua Tanggal</option>
                 <option value="7d">7 Hari Terakhir</option>
@@ -554,7 +533,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                 <option value="6m">6 Bulan Terakhir</option>
                 <option value="1y">1 Tahun Terakhir</option>
               </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             </div>
           </div>
 
@@ -571,26 +550,26 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   }}
                   className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                     isSelected
-                      ? "bg-[#800a0a] font-semibold text-white"
-                      : "bg-[#f8f3ed] text-[#4a3b32] hover:bg-[#efe6da]"
+                      ? "bg-brand font-semibold text-white"
+                      : "bg-subtle text-ink-2 hover:bg-subtle"
                   }`}
                 >
                   {tab.showDot && (
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
-                        isSelected ? "bg-white" : "bg-sky-500"
+                        isSelected ? "bg-surface" : "bg-info"
                       }`}
                     />
                   )}
                   <span>{tab.label}</span>
                   {typeof tab.count === "number" && (
                     <span
-                      className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`inline-flex items-center rounded px-1.5 py-0.5 text-2xs font-semibold ${
                         isSelected
-                          ? "bg-white/20 text-white"
+                          ? "bg-surface/20 text-white"
                           : tab.key === "Menunggu Bayar"
-                          ? "bg-[#f3e6cc] text-[#8a6219]"
-                          : "bg-sky-100 text-sky-700"
+                          ? "bg-warning-soft text-warning"
+                          : "bg-info-soft text-info"
                       }`}
                     >
                       {tab.count}
@@ -603,11 +582,11 @@ export default function DaftarPesananPage(): React.JSX.Element {
         </section>
 
         {/* Tabel Daftar Pesanan */}
-        <section className="overflow-hidden rounded-xl border border-[#eee3d9] bg-white">
+        <section className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] text-left text-xs">
               <thead>
-                <tr className="border-b border-[#eee3d9] bg-[#fdfaf7] text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+                <tr className="border-b border-line bg-surface text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   <th className="px-4 py-3.5">ID PESANAN</th>
                   <th className="px-4 py-3.5">TANGGAL &amp; WAKTU</th>
                   <th className="px-4 py-3.5">NAMA CUSTOMER</th>
@@ -624,7 +603,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   <tr>
                     <td
                       colSpan={8}
-                      className="py-12 text-center text-xs text-[#897a70]"
+                      className="py-12 text-center text-xs text-ink-3"
                     >
                       Memuat daftar pesanan dari Supabase...
                     </td>
@@ -633,7 +612,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   <tr>
                     <td
                       colSpan={8}
-                      className="py-12 text-center text-xs text-[#897a70]"
+                      className="py-12 text-center text-xs text-ink-3"
                     >
                       Tidak ada pesanan yang sesuai dengan filter.
                     </td>
@@ -645,86 +624,86 @@ export default function DaftarPesananPage(): React.JSX.Element {
 
                     const badgeStyle =
                       tabCategory === "Dibatalkan"
-                        ? "border-red-200 bg-red-50 text-red-700"
+                        ? "border-danger/25 bg-danger-soft text-danger"
                         : tabCategory === "Selesai"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        ? "border-success/25 bg-success-soft text-success"
                         : tabCategory === "Dikirim"
-                        ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                        ? "border-info/25 bg-info-soft text-info"
                         : tabCategory === "Menunggu Bayar"
-                        ? "border-amber-200 bg-amber-50 text-amber-800"
-                        : "border-sky-200 bg-sky-50 text-sky-700";
+                        ? "border-warning/25 bg-warning-soft text-warning"
+                        : "border-info/25 bg-info-soft text-info";
 
                     const dotStyle =
                       tabCategory === "Dibatalkan"
-                        ? "bg-red-600"
+                        ? "bg-danger"
                         : tabCategory === "Selesai"
-                        ? "bg-emerald-600"
+                        ? "bg-success"
                         : tabCategory === "Dikirim"
-                        ? "bg-indigo-600"
+                        ? "bg-info"
                         : tabCategory === "Menunggu Bayar"
-                        ? "bg-amber-600"
-                        : "bg-sky-600";
+                        ? "bg-warning"
+                        : "bg-info";
 
                     return (
                       <tr
                         key={order.id}
-                        className="border-b border-[#f3ebe2] last:border-0 bg-white hover:bg-[#fffaf7]"
+                        className="border-b border-line last:border-0 bg-surface hover:bg-surface"
                       >
-                        <td className="px-4 py-4 align-top font-mono font-bold text-[#800a0a] whitespace-nowrap">
+                        <td className="px-4 py-4 align-top num font-semibold text-brand whitespace-nowrap">
                           {order.orderCode}
                         </td>
 
                         <td className="px-4 py-4 align-top whitespace-nowrap">
-                          <p className="font-semibold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {order.dateLabel}
                           </p>
-                          <p className="text-[11px] text-[#897a70]">
+                          <p className="text-xs text-ink-3">
                             {order.timeLabel}
                           </p>
                         </td>
 
                         <td className="px-4 py-4 align-top">
-                          <p className="font-bold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {order.customerName}
                           </p>
-                          <p className="text-[11px] text-[#7c6d63]">
+                          <p className="text-xs text-ink-2">
                             {order.city}
                           </p>
-                          <p className="text-[11px] text-[#897a70]">
+                          <p className="text-xs text-ink-3">
                             {order.customerPhone}
                           </p>
                         </td>
 
                         <td className="px-4 py-4 align-top max-w-[230px]">
-                          <p className="font-semibold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {order.itemTitle}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#7c6d63]">
+                          <p className="mt-0.5 text-xs text-ink-2">
                             {order.itemMeta}
                           </p>
                         </td>
 
                         <td className="px-4 py-4 align-top whitespace-nowrap">
-                          <p className="font-bold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {order.courierName}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#897a70]">
+                          <p className="mt-0.5 text-xs text-ink-3">
                             {order.trackingCode || "Resi otomatis saat kirim"}
                           </p>
                         </td>
 
                         <td className="px-4 py-4 align-top whitespace-nowrap">
-                          <p className="font-bold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {formatRupiah(order.totalAmount)}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#7c6d63]">
+                          <p className="mt-0.5 text-xs text-ink-2">
                             {order.paymentMethod}
                           </p>
                         </td>
 
                         <td className="px-4 py-4 align-top">
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${badgeStyle}`}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${badgeStyle}`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${dotStyle}`}
@@ -732,11 +711,11 @@ export default function DaftarPesananPage(): React.JSX.Element {
                             <span>
                               {tabCategory === "Dibatalkan"
                                 ? "Dibatalkan"
-                                : order.status}
+                                : statusLabel(order.status)}
                             </span>
                           </span>
                           {order.statusSubtext && (
-                            <p className="mt-1 max-w-[190px] text-[11px] text-[#7c6d63]">
+                            <p className="mt-1 max-w-[190px] text-xs text-ink-2">
                               {order.statusSubtext}
                             </p>
                           )}
@@ -750,7 +729,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleShipOrder(order)}
-                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#800a0a] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#640707] disabled:opacity-60"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                               >
                                 <Send className="h-3 w-3" />
                                 <span>
@@ -758,17 +737,17 @@ export default function DaftarPesananPage(): React.JSX.Element {
                                 </span>
                               </button>
                             ) : tabCategory === "Dibatalkan" ? (
-                              <span className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700">
+                              <span className="inline-flex items-center justify-center gap-1 rounded-lg border border-danger/25 bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">
                                 <XCircle className="h-3 w-3" />
                                 <span>Gagal / Batal</span>
                               </span>
                             ) : tabCategory === "Selesai" ? (
-                              <span className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                              <span className="inline-flex items-center justify-center gap-1 rounded-lg border border-success/25 bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
                                 <CheckCircle2 className="h-3 w-3" />
                                 <span>Tuntas</span>
                               </span>
                             ) : (
-                              <span className="inline-block rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] px-2.5 py-1 text-center text-[11px] font-medium text-[#897a70]">
+                              <span className="inline-block rounded-lg border border-line bg-surface px-2.5 py-1 text-center text-xs font-medium text-ink-3">
                                 {tabCategory}
                               </span>
                             )}
@@ -776,9 +755,9 @@ export default function DaftarPesananPage(): React.JSX.Element {
                             <button
                               type="button"
                               onClick={() => openDetailModal(order)}
-                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#2d221b] hover:bg-[#faf6f0]"
+                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
                             >
-                              <Eye className="h-3 w-3 text-[#6d5a4c]" />
+                              <Eye className="h-3 w-3 text-ink-2" />
                               <span>Detail</span>
                             </button>
                           </div>
@@ -792,27 +771,27 @@ export default function DaftarPesananPage(): React.JSX.Element {
           </div>
 
           {/* Pagination + Pilihan 10 / 25 / 50 / 100 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee3d9] bg-[#fdfaf7] px-5 py-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3.5 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-[#6d5a4c]">
+              <p className="text-ink-2">
                 Menampilkan{" "}
-                <strong className="font-semibold text-[#2d221b]">
+                <strong className="font-semibold text-ink">
                   {filteredOrders.length === 0
                     ? 0
                     : (currentPage - 1) * pageSize + 1}
                 </strong>{" "}
                 –{" "}
-                <strong className="font-semibold text-[#2d221b]">
+                <strong className="font-semibold text-ink">
                   {Math.min(currentPage * pageSize, filteredOrders.length)}
                 </strong>{" "}
                 dari{" "}
-                <strong className="font-semibold text-[#2d221b]">
+                <strong className="font-semibold text-ink">
                   {filteredOrders.length}
                 </strong>{" "}
                 pesanan
               </p>
 
-              <label className="inline-flex items-center gap-1.5 text-[#6d5a4c]">
+              <label className="inline-flex items-center gap-1.5 text-ink-2">
                 <span>Tampilkan:</span>
                 <select
                   value={pageSize}
@@ -820,7 +799,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                     setPageSize(Number(e.target.value));
                     setPage(1);
                   }}
-                  className="rounded-lg border border-[#e6dcd1] bg-white px-2.5 py-1 text-xs font-semibold text-[#2d221b] outline-none focus:border-[#800a0a]"
+                  className="h-8 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 px-2.5 font-semibold text-ink"
                 >
                   {PAGE_SIZE_OPTIONS.map((size) => (
                     <option key={size} value={size}>
@@ -836,7 +815,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#57443c] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span>Sebelumnya</span>
@@ -851,8 +830,8 @@ export default function DaftarPesananPage(): React.JSX.Element {
                     onClick={() => setPage(pNum)}
                     className={`h-7 min-w-[28px] rounded-lg px-2 text-xs ${
                       currentPage === pNum
-                        ? "bg-[#800a0a] font-bold text-white"
-                        : "border border-[#e6dcd1] bg-white font-medium text-[#2d221b] hover:bg-[#faf6f0]"
+                        ? "bg-brand font-semibold text-white"
+                        : "border border-line bg-surface font-medium text-ink hover:bg-subtle"
                     }`}
                   >
                     {pNum}
@@ -863,7 +842,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#2d221b] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span>Selanjutnya</span>
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -876,20 +855,20 @@ export default function DaftarPesananPage(): React.JSX.Element {
       {/* Modal Detail Pesanan (Desain sesuai referensi) */}
       {selectedOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#eee3d9] bg-white shadow-2xl">
+          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
             {/* Header Krem */}
-            <div className="border-b border-[#efe5da] bg-[#faf4ee] px-6 py-5">
+            <div className="border-b border-line bg-subtle px-6 py-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold tracking-widest text-[#8c7b70] uppercase">
+                    <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                       RINCIAN TRANSAKSI
                     </span>
-                    <span className="rounded bg-[#ebd8d5] px-2 py-0.5 font-mono text-[10px] font-bold text-[#800a0a]">
+                    <span className="rounded bg-brand-soft px-2 py-0.5 num text-2xs font-semibold text-brand">
                       #{selectedOrder.orderCode.replace(/^#/, "")}
                     </span>
                   </div>
-                  <h2 className="mt-1 font-serif text-2xl font-bold text-[#231914]">
+                  <h2 className="mt-1 font-serif text-2xl text-ink font-medium">
                     Detail Pesanan
                   </h2>
                 </div>
@@ -897,7 +876,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(null)}
-                  className="rounded-lg p-1.5 text-[#5c4638] hover:bg-[#efe4d8]"
+                  className="rounded-lg p-1.5 text-ink-2 hover:bg-subtle"
                   aria-label="Tutup detail pesanan"
                 >
                   <X className="h-4 w-4" />
@@ -908,30 +887,30 @@ export default function DaftarPesananPage(): React.JSX.Element {
             {/* Isi Scrollable */}
             <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs">
               {/* Status Pesanan & Pembayaran */}
-              <div className="grid grid-cols-2 gap-4 rounded-xl border border-[#f2e8de] bg-[#fcf8f5] p-4">
+              <div className="grid grid-cols-2 gap-4 rounded-xl border border-line bg-surface p-4">
                 <div>
-                  <span className="text-[10px] font-bold tracking-wider text-[#9a8b80] uppercase">
+                  <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                     STATUS PESANAN
                   </span>
                   <div className="mt-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-info/25 bg-info-soft px-2.5 py-1 text-xs font-semibold text-info">
+                      <span className="h-1.5 w-1.5 rounded-full bg-info" />
                       <span>
                         {classifyOrderTab(selectedOrder) === "Dibatalkan"
                           ? "Dibatalkan"
-                          : selectedOrder.status}
+                          : statusLabel(selectedOrder.status)}
                       </span>
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-bold tracking-wider text-[#9a8b80] uppercase">
+                  <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                     STATUS PEMBAYARAN
                   </span>
                   <div className="mt-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
+                      <span className="h-1.5 w-1.5 rounded-full bg-success" />
                       <span>{selectedOrder.paymentStatus}</span>
                     </span>
                   </div>
@@ -940,20 +919,20 @@ export default function DaftarPesananPage(): React.JSX.Element {
 
               {/* Informasi Pembeli & Pengiriman */}
               <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
-                  <User className="h-3.5 w-3.5 text-[#800a0a]" />
+                <div className="mb-2 flex items-center gap-1.5 text-2xs font-semibold tracking-caps text-ink-3 uppercase">
+                  <User className="h-3.5 w-3.5 text-brand" />
                   <span>INFORMASI PEMBELI &amp; PENGIRIMAN</span>
                 </div>
-                <div className="space-y-2 rounded-xl border border-[#efe5da] bg-white p-4">
-                  <p className="text-sm font-bold text-[#231914]">
+                <div className="space-y-2 rounded-xl border border-line bg-surface p-4">
+                  <p className="text-sm font-semibold text-ink">
                     {selectedOrder.customerName}
                   </p>
-                  <p className="flex items-center gap-2 text-[11px] text-[#6d5a4c]">
-                    <Phone className="h-3.5 w-3.5 shrink-0 text-[#897a70]" />
+                  <p className="flex items-center gap-2 text-xs text-ink-2">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-ink-3" />
                     <span>{selectedOrder.customerPhone}</span>
                   </p>
-                  <p className="flex items-start gap-2 text-[11px] text-[#6d5a4c]">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#897a70]" />
+                  <p className="flex items-start gap-2 text-xs text-ink-2">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
                     <span>
                       {selectedOrder.address}
                       {selectedOrder.city && selectedOrder.city !== "-"
@@ -966,26 +945,26 @@ export default function DaftarPesananPage(): React.JSX.Element {
 
               {/* Kurir & Ekspedisi */}
               <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
-                  <Truck className="h-3.5 w-3.5 text-[#800a0a]" />
+                <div className="mb-2 flex items-center gap-1.5 text-2xs font-semibold tracking-caps text-ink-3 uppercase">
+                  <Truck className="h-3.5 w-3.5 text-brand" />
                   <span>KURIR &amp; EKSPEDISI</span>
                 </div>
-                <div className="rounded-xl border border-[#efe5da] bg-white p-4">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#f5ede4] pb-3">
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] text-[10px] font-extrabold text-[#2d221b]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-2xs font-semibold text-ink">
                         {selectedOrder.courierName.split(" ")[0] || "JNE"}
                       </div>
                       <div>
-                        <p className="font-bold text-[#231914]">
+                        <p className="font-semibold text-ink">
                           {selectedOrder.courierName}
                         </p>
-                        <p className="text-[11px] text-[#897a70]">
+                        <p className="text-xs text-ink-3">
                           Estimasi 1–2 hari kerja
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-semibold text-[#6d5a4c]">
+                    <span className="text-xs font-semibold text-ink-2">
                       Ongkir: {formatRupiah(selectedOrder.shippingCost)}
                     </span>
                   </div>
@@ -993,7 +972,7 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   <div className="mt-3">
                     <label
                       htmlFor="resi-kurir-input"
-                      className="block text-[11px] font-semibold text-[#5c4638]"
+                      className="block text-xs font-semibold text-ink-2"
                     >
                       Input / Perbarui Nomor Resi Kurir
                     </label>
@@ -1003,66 +982,67 @@ export default function DaftarPesananPage(): React.JSX.Element {
                         type="text"
                         value={resiInput}
                         onChange={(e) => setResiInput(e.target.value)}
-                        placeholder="Contoh: JNE-88290192"
-                        className="flex-1 rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 font-mono text-xs text-[#2d221b] outline-none focus:border-[#800a0a]"
+                        placeholder="Nomor resi dari kurir"
+                        className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 flex-1 px-3 num text-ink"
                       />
                       <button
                         type="button"
                         disabled={savingResi}
                         onClick={() => void handleSaveResi(selectedOrder)}
-                        className="shrink-0 rounded-lg bg-[#800a0a] px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-[#640707] disabled:opacity-60"
+                        className="shrink-0 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                       >
-                        {savingResi ? "Menyimpan..." : "Simpan & Update"}
+                        {savingResi ? "Menyimpan..." : "Simpan & kirim"}
                       </button>
                     </div>
+                    {resiHint && <p className="mt-1.5 text-xs text-brand" role="status">{resiHint}</p>}
                   </div>
                 </div>
               </div>
 
               {/* Rincian Produk & Pembayaran */}
               <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
-                  <FileText className="h-3.5 w-3.5 text-[#800a0a]" />
+                <div className="mb-2 flex items-center gap-1.5 text-2xs font-semibold tracking-caps text-ink-3 uppercase">
+                  <FileText className="h-3.5 w-3.5 text-brand" />
                   <span>RINCIAN PRODUK &amp; PEMBAYARAN</span>
                 </div>
-                <div className="rounded-xl border border-[#efe5da] bg-white p-4">
-                  <div className="flex items-start justify-between gap-3 border-b border-[#f5ede4] pb-3.5">
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3 border-b border-line pb-3.5">
                     <div className="flex items-start gap-3">
                       {selectedOrder.itemImage ? (
                         <img
                           src={selectedOrder.itemImage}
                           alt={selectedOrder.itemTitle}
-                          className="h-11 w-11 shrink-0 rounded-lg border border-[#e8dfd3] object-cover"
+                          className="h-11 w-11 shrink-0 rounded-lg border border-line object-cover"
                         />
                       ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#e8dfd3] bg-[#f7efe6] text-[#800a0a]">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-subtle text-brand">
                           <Package className="h-4 w-4" />
                         </div>
                       )}
                       <div>
-                        <p className="font-bold text-[#231914]">
+                        <p className="font-semibold text-ink">
                           {selectedOrder.itemTitle}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[#7c6d63]">
+                        <p className="mt-0.5 text-xs text-ink-2">
                           {selectedOrder.itemMeta}
                         </p>
                       </div>
                     </div>
-                    <span className="font-bold text-[#231914] whitespace-nowrap">
+                    <span className="font-semibold text-ink whitespace-nowrap">
                       {formatRupiah(selectedOrder.subtotalAmount)}
                     </span>
                   </div>
 
-                  <div className="mt-3 space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between text-[#6d5a4c]">
+                  <div className="mt-3 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between text-ink-2">
                       <span>Subtotal Produk</span>
                       <span>{formatRupiah(selectedOrder.subtotalAmount)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[#6d5a4c]">
+                    <div className="flex items-center justify-between text-ink-2">
                       <span>Biaya Pengiriman ({selectedOrder.courierName})</span>
                       <span>{formatRupiah(selectedOrder.shippingCost)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[#6d5a4c]">
+                    <div className="flex items-center justify-between text-ink-2">
                       <span>Biaya Layanan Payment Gateway</span>
                       <span>
                         {selectedOrder.serviceFee === 0
@@ -1072,11 +1052,11 @@ export default function DaftarPesananPage(): React.JSX.Element {
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-[#efe5da] pt-3">
-                    <span className="text-xs font-bold text-[#231914]">
+                  <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+                    <span className="text-xs font-semibold text-ink">
                       Total Pesanan
                     </span>
-                    <span className="font-serif text-lg font-bold text-[#800a0a]">
+                    <span className="text-lg font-medium text-brand">
                       {formatRupiah(selectedOrder.totalAmount)}
                     </span>
                   </div>
@@ -1085,18 +1065,18 @@ export default function DaftarPesananPage(): React.JSX.Element {
 
               {/* Log Aktivitas Pemesanan */}
               <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
-                  <History className="h-3.5 w-3.5 text-[#800a0a]" />
+                <div className="mb-2 flex items-center gap-1.5 text-2xs font-semibold tracking-caps text-ink-3 uppercase">
+                  <History className="h-3.5 w-3.5 text-brand" />
                   <span>LOG AKTIVITAS PEMESANAN</span>
                 </div>
-                <div className="space-y-3 rounded-xl border border-[#efe5da] bg-[#fcf8f5] p-4">
+                <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
                   <div className="flex items-start gap-2.5">
-                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-success" />
                     <div>
-                      <p className="font-bold text-[#231914]">
+                      <p className="font-semibold text-ink">
                         Status Pembayaran: {selectedOrder.paymentStatus}
                       </p>
-                      <p className="text-[11px] text-[#7c6d63]">
+                      <p className="text-xs text-ink-2">
                         {selectedOrder.dateLabel}, {selectedOrder.timeLabel} •{" "}
                         {selectedOrder.paymentMethod}
                       </p>
@@ -1104,12 +1084,12 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   </div>
 
                   <div className="flex items-start gap-2.5">
-                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-sky-500" />
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-info" />
                     <div>
-                      <p className="font-bold text-[#231914]">
-                        Status Pesanan: {selectedOrder.status}
+                      <p className="font-semibold text-ink">
+                        Status Pesanan: {statusLabel(selectedOrder.status)}
                       </p>
-                      <p className="text-[11px] text-[#7c6d63]">
+                      <p className="text-xs text-ink-2">
                         {selectedOrder.dateLabel}, {selectedOrder.timeLabel} •
                         Sistem Levana Studio
                       </p>
@@ -1117,12 +1097,12 @@ export default function DaftarPesananPage(): React.JSX.Element {
                   </div>
 
                   <div className="flex items-start gap-2.5">
-                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#7c6d63]" />
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-ink-2" />
                     <div>
-                      <p className="font-bold text-[#231914]">
+                      <p className="font-semibold text-ink">
                         Pesanan Dibuat oleh Pembeli
                       </p>
-                      <p className="text-[11px] text-[#7c6d63]">
+                      <p className="text-xs text-ink-2">
                         {selectedOrder.dateLabel}, {selectedOrder.timeLabel} •
                         Web Checkout Store
                       </p>
@@ -1133,20 +1113,20 @@ export default function DaftarPesananPage(): React.JSX.Element {
             </div>
 
             {/* Footer Modal: Cetak Invoice PDF & Tutup */}
-            <div className="flex items-center justify-between gap-2.5 border-t border-[#eee3d9] bg-white px-6 py-4">
+            <div className="flex items-center justify-between gap-2.5 border-t border-line bg-surface px-6 py-4">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#e6dcd1] bg-white px-3.5 py-2 text-xs font-semibold text-[#2d221b] hover:bg-[#faf6f0]"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-subtle"
               >
-                <Printer className="h-3.5 w-3.5 text-[#5c4638]" />
+                <Printer className="h-3.5 w-3.5 text-ink-2" />
                 <span>Cetak Invoice PDF</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="rounded-lg bg-[#800a0a] px-5 py-2 text-xs font-semibold text-white hover:bg-[#640707]"
+                className="rounded-lg bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
               >
                 Tutup
               </button>

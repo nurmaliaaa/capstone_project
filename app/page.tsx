@@ -1,880 +1,416 @@
 "use client";
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight, BadgeCheck, Feather, Layers, PackageCheck, Sparkles, Paintbrush, Ruler, Star, Truck, Wind, Zap } from 'lucide-react';
+import clsx from 'clsx';
+import PublicLayout from '@/components/public/PublicLayout';
+import { FeaturedCard } from '@/components/public/ProductCard';
+import FaqList from '@/components/public/FaqList';
+import { useCatalog } from '@/lib/public/catalog';
+import { FAQ } from '@/lib/public/content';
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { supabase } from "@/lib/supabase";
-import {
-  Search,
-  ShoppingBag,
-  User,
-  Heart,
-  ChevronDown,
-  ChevronUp,
-  ArrowRight,
-  Sparkles,
-  Feather,
-  Layers,
-  ShieldCheck,
-  MapPin,
-  Mail,
-  MessageCircle,
-} from "lucide-react";
-
-type ProductRow = {
-  id: string;
-  name: string;
-  category: string;
-  sku: string | null;
-  shade_label: string | null;
-  shade_color: string | null;
-  material_spec: string | null;
-  image_url: string | null;
-  images: string[] | null;
-  price: number;
-  stock: number;
-};
-
-const HERO_STRIP = [
-  { src: "/images/hero-campus-walk.png", alt: "Campus Walk" },
-  { src: "/images/hero-burgundy-portrait.png", alt: "Burgundy Look" },
-  { src: "/images/hero-lookbook-center.png", alt: "Mini Pashmina Lookbook" },
-  { src: "/images/hero-cafe-laptop.png", alt: "Cafe & Study Look" },
-  { src: "/images/hero-gallery-duo.png", alt: "Daily Styling" },
+// Hero photo arc — photos loop endlessly from right to left while following a
+// curved (∩-shaped) path: highest in the centre, dipping down towards both edges.
+// The three brand highlights sit inside the hollow under the arch.
+const STRIP = [
+  { src: '/images/hero-lookbook-center.png' },
+  { src: '/images/product-sage.png' },
+  { src: '/images/hero-gallery-duo.png', zoom: true },
+  { src: '/images/look-drape-bahu.png' },
+  { src: '/images/hero-burgundy-portrait.png', zoom: true },
+  { src: '/images/product-mawar.png' },
+  { src: '/images/hero-campus-walk.png', zoom: true },
+  { src: '/images/look-asimetris.png' },
+  { src: '/images/pdp-burgundy-main.png' },
+  { src: '/images/product-burgundy.png' },
+  { src: '/images/product-espresso.png' },
 ];
 
-const VALUE_ITEMS = [
-  {
-    title: "Mudah Dibentuk & Rapi",
-    desc: "Potongan pas yang mudah diatur di kepala dengan jatuh kain natural tanpa banyak jarum pentul.",
-  },
-  {
-    title: "100% Micro Modal Sateen",
-    desc: "Halus, adem, dan bernapas; tetap nyaman dipakai dari kelas pagi hingga aktivitas sore hari.",
-  },
-  {
-    title: "Ringkas & Siap Pakai",
-    desc: "Ukuran 165 x 45 cm yang pas di totebag kuliah, praktis tanpa perlu setrika berulang.",
-  },
+const CARD_W = 180;
+const CARD_H = 240;
+const GAP = 18;
+const SPEED = 38; // px per second
+
+const HERO_FEATURES = [
+  ['Mudah Dibentuk & Rapi', 'Potongan pas yang fleksibel di-styling dengan jarum andalanmu tanpa tumpukan kain berlebih.'],
+  ['100% Micro-Modal Adem', 'Serat alami lembut dan bernapas, tetap sejuk saat terik kampus maupun mobilitas KRL & ojek online.'],
+  ['Ringkas & Siap Pakai', 'Ukuran 160 × 65 cm yang pas di totebag kuliah, praktis tanpa perlu setrika berulang.'],
 ];
 
-const PILLARS = [
-  {
-    key: "praktis",
-    title: "Praktis",
-    detail: "Cepat dipakai sebelum berangkat kuliah tanpa ribet layering berlebih.",
-  },
-  {
-    key: "simpel",
-    title: "Simpel",
-    detail: "Desain clean dan minimalis yang mudah dipadukan dengan berbagai outfit harian.",
-  },
-  {
-    key: "nyaman",
-    title: "Nyaman",
-    detail: "Material lembut dan tidak gerah untuk penggunaan seharian di dalam maupun luar ruang.",
-  },
-  {
-    key: "slim",
-    title: "Slim",
-    detail: "Siluet ramping yang tidak menumpuk di leher atau dada saat dipakai dengan outer.",
-  },
+const VALUES = [
+  { icon: Zap, title: 'Praktis', text: 'Siap ditata dalam hitungan menit sebelum kelas pagi — tanpa lilitan rumit.' },
+  { icon: Paintbrush, title: 'Simpel', text: 'Siluet bersih dan proporsional, mudah dipadukan dengan outfit apa pun.' },
+  { icon: PackageCheck, title: 'Compact', text: 'Ringkas dilipat seukuran pouch, muat rapi di totebag kuliah.' },
+  { icon: Wind, title: 'Nyaman', text: 'Micro-modal bernapas: sejuk di bawah terik kampus, lembut di ruang ber-AC.' },
+  { icon: Ruler, title: 'Slim', text: 'Dimensi 160 × 65 cm jatuh pas di pundak tanpa tumpukan tebal di leher.' },
+  { icon: Layers, title: 'Versatile', text: 'Satu helai untuk kuliah, presentasi formal, hingga hangout akhir pekan.' },
 ];
 
-const STYLING_LOOKS = [
-  {
-    badge: "LOOK 01",
-    tag: "KULIAH SANTAI",
-    title: "Drape Bahu Santai",
-    desc: "Satu sisi disampirkan natural ke bahu untuk kesan effortless dan rapi seharian.",
-    cta: "PAKAI GAYA INI",
-    image: "/images/look-drape-bahu.png",
-  },
-  {
-    badge: "LOOK 02",
-    tag: "CAMPUS STYLE",
-    title: "Lilitan Asimetris Rapi",
-    desc: "Lilitan asimetris yang tetap aman dan tegak saat berpindah antar ruang kelas.",
-    cta: "COBA GAYA INI",
-    image: "/images/look-asimetris.png",
-  },
-  {
-    badge: "LOOK 03",
-    tag: "DAILY STUDY",
-    title: "Clean Neat Loop",
-    desc: "Simpul rapi dengan sisa kain ringkas di depan untuk aktivitas nugas dan diskusi.",
-    cta: "PAKAI GAYA INI",
-    image: "/images/look-neat-loop.png",
-  },
+function HeroFeatures({ compact }: { compact?: boolean }) {
+  return (
+    <div className={clsx('grid md:grid-cols-3 md:divide-x md:divide-line', !compact && 'border-t border-line pt-4')}>
+      {HERO_FEATURES.map(([t, d]) => (
+        <div key={t} className={clsx('text-center', compact ? 'px-4' : 'px-6 py-4')}>
+          <h3 className={clsx('font-medium text-ink', compact ? 'text-base' : 'text-lg')}>{t}</h3>
+          <p className={clsx('mx-auto mt-2 leading-5', compact ? 'max-w-[190px] text-xs' : 'max-w-[300px] text-sm')}>{d}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function HeroArc() {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [layout, setLayout] = useState({ width: 1280, depth: 300, wide: true });
+
+  // arch depth follows the viewport width
+  useEffect(() => {
+    const measure = () => {
+      const width = wrapRef.current?.clientWidth || window.innerWidth;
+      const wide = width >= 1024;
+      setLayout({ width, wide, depth: wide ? Math.round(width * 0.235) : Math.round(width * 0.14) });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  // animation loop: slide the track, then place every card on the arch
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const track = trackRef.current;
+    if (!wrap || !track) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cards = [...track.children] as HTMLElement[];
+    const half = (CARD_W + GAP) * STRIP.length;
+    let offset = 0;
+    let last = performance.now();
+    let paused = false;
+    let raf = 0;
+    const onEnter = () => { paused = true; };
+    const onLeave = () => { paused = false; };
+    wrap.addEventListener('mouseenter', onEnter);
+    wrap.addEventListener('mouseleave', onLeave);
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!paused && !reduce) offset = (offset + SPEED * dt) % half;
+      const center = wrap.clientWidth / 2;
+      cards.forEach((card, i) => {
+        // x of the card's centre within the visible area (wraps around seamlessly)
+        let x = i * (CARD_W + GAP) - offset + CARD_W / 2;
+        if (x < -half / 2) x += half * 2;
+        const t = (x - center) / center; // -1 … 1 across the viewport
+        const y = layout.depth * t * t;
+        const rot = 13 * t;
+        const scale = 1 - Math.min(0.12, 0.06 * t * t);
+        card.style.transform = `translate3d(${x - CARD_W / 2}px, ${y}px, 0) rotate(${rot}deg) scale(${scale})`;
+        card.style.opacity = Math.abs(t) > 1.25 ? '0' : '1';
+      });
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      wrap.removeEventListener('mouseenter', onEnter);
+      wrap.removeEventListener('mouseleave', onLeave);
+    };
+  }, [layout]);
+
+  const height = CARD_H + layout.depth + 40;
+  return (
+    <>
+      <div ref={wrapRef} className="hero-strip relative mt-12 overflow-hidden" style={{ height }}>
+        <div ref={trackRef} aria-hidden="true">
+          {[...STRIP, ...STRIP].map((c, i) => (
+            <div key={i} className="absolute top-4 left-0 will-change-transform" style={{ width: CARD_W, height: CARD_H }}>
+              <div className="size-full overflow-hidden rounded-2xl bg-subtle shadow-xs">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={c.src} alt="" loading={i < 10 ? 'eager' : 'lazy'} className={clsx('size-full object-cover', c.zoom && 'scale-[1.06]')} />
+              </div>
+            </div>
+          ))}
+        </div>
+        {layout.wide && (
+          // the highlights sit in the hollow under the arch
+          <div className="absolute left-1/2 -translate-x-1/2" style={{ top: CARD_H + layout.depth * 0.43, width: Math.min(640, layout.width * 0.5) }}>
+            <HeroFeatures compact />
+          </div>
+        )}
+      </div>
+      {!layout.wide && (
+        <div className="container-page mt-4">
+          <HeroFeatures />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="overflow-hidden pt-10 pb-6">
+      <div className="container-page text-center">
+        <span className="eyebrow animate-float-in">Levana Studio • Complete Your Look</span>
+        <h1 className="animate-float-in mx-auto mt-4 max-w-4xl text-4xl leading-[1.1] tracking-tight sm:text-[54px]">
+          Praktis Tanpa Ribet,
+          <br />
+          <em className="text-brand-hover">Nyaman Seharian di Kampus</em>
+        </h1>
+        <p className="mx-auto mt-5 max-w-[560px] text-base leading-7 sm:text-lg">
+          Mini pashmina berdesain simpel, praktis, dan compact untuk menyempurnakan gaya kuliah harianmu. Ringan, adem, dan mudah ditata rapi.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link href="/shop" className="btn-primary btn-lg">Belanja Mini Pashmina <ArrowRight size={14} /></Link>
+          <Link href="/style" className="btn-secondary btn-lg">Coba Levana Style AI</Link>
+        </div>
+      </div>
+      <HeroArc />
+    </section>
+  );
+}
+
+function Featured() {
+  const { products, loading } = useCatalog();
+  const items = products.slice(0, 4);
+  return (
+    <section className="bg-subtle py-14">
+      <div className="container-page">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="eyebrow">Koleksi Perdana</p>
+            <h2 className="mt-3 text-3xl sm:text-4xl">Satu Ukuran, Pilihan Warna yang Pas</h2>
+            <p className="mt-3 text-base">Ukuran 160 × 65 cm yang jatuh natural, dalam warna-warna yang mudah dipadukan untuk kelas pagi sampai hangout santai.</p>
+          </div>
+        </div>
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {loading
+            ? Array.from({ length: 4 }).map((_, i) => <div key={i} className="aspect-[282/480] animate-pulse rounded-xl bg-subtle" />)
+            : items.map((item) => <FeaturedCard key={item.id} item={item} />)}
+          {!loading && !items.length && <p className="col-span-full py-10 text-center text-sm">Belum ada produk aktif. Tambahkan produk dari menu Kelola Produk di admin.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function BrandHighlight() {
+  // Desktop: description appears while the cursor is on a card (or it has keyboard focus).
+  // Touch screens have no hover, so a tap toggles it instead.
+  const [active, setActive] = useState(-1);
+  const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches;
+  return (
+    <section className="py-14">
+      <div className="container-page">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="eyebrow">Kenal Lebih Dekat • Complete Your Look</p>
+          <h2 className="mt-3 text-3xl sm:text-4xl">Diciptakan Khusus untuk Dinamika Mahasiswi</h2>
+          <p className="mt-4 text-base leading-6">Kami memahami padatnya jadwal kuliah dan mobilitas harianmu. Levana Studio hadir menyederhanakan rutinitas hijabmu tanpa mengurangi keanggunan.</p>
+        </div>
+        <div className="mt-10 grid gap-8 rounded-3xl border border-line bg-surface p-6 sm:p-10 lg:grid-cols-[1.4fr_1fr]">
+          <div>
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <p className="label-caps">6 Nilai Utama Levana Studio</p>
+              <p className="text-xs text-ink-3">
+                <span className="[@media(hover:none)]:hidden">Arahkan kursor ke tiap nilai</span>
+                <span className="hidden [@media(hover:none)]:inline">Ketuk tiap nilai untuk detail</span>
+              </p>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2" onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(-1)}>
+              {VALUES.map((v, i) => {
+                const on = active === i;
+                return (
+                  <button
+                    key={v.title}
+                    type="button"
+                    // mouse: open while hovering · keyboard: open on Tab focus · touch: tap toggles
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
+                    onFocus={(e) => e.currentTarget.matches(':focus-visible') && setActive(i)}
+                    onBlur={() => setActive((a) => (a === i ? -1 : a))}
+                    onClick={() => !canHover() && setActive(on ? -1 : i)}
+                    className={clsx('flex h-40 flex-col overflow-hidden rounded-xl border p-4 text-left transition-colors duration-200', on ? 'border-brand/40 bg-brand-soft/40' : 'border-line bg-surface')}
+                    aria-expanded={on}
+                  >
+                    <span className={clsx('flex size-8 shrink-0 items-center justify-center rounded-sm border transition-colors duration-200', on ? 'border-brand/30 bg-surface text-brand' : 'border-line text-ink-2')}>
+                      <v.icon size={15} strokeWidth={1.75} />
+                    </span>
+                    <span className="mt-auto block text-xl text-ink">{v.title}</span>
+                    <span className={clsx('grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)]', on ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}>
+                      <span className="overflow-hidden">
+                        <span className="block pt-1 text-sm leading-5 text-ink-2">{v.text}</span>
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex flex-col rounded-3xl bg-brand p-8 text-white">
+            <p className="text-2xs tracking-caps uppercase opacity-80">Tentang Levana Studio</p>
+            <h3 className="mt-5 text-4xl leading-tight text-white">Mengenal Levana Studio</h3>
+            <p className="mt-5 text-sm leading-6 opacity-90">
+              Levana Studio merupakan brand fashion hijab yang menghadirkan mini pashmina untuk melengkapi gaya sehari-hari. Dengan desain simpel, praktis, dan compact, Levana menawarkan pashmina yang nyaman dan mudah dipadukan dengan berbagai gaya aktif anak muda.
+            </p>
+            <div className="mt-auto flex items-center justify-between border-t border-white/20 pt-5">
+              <span className="text-2xs tracking-caps uppercase">Cerita &amp; Komitmen</span>
+              <Link href="/about" className="btn btn-sm border border-white/40 text-white hover:bg-surface/10">Pelajari Cerita Kami <ArrowRight size={14} /></Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Ajakan mencoba Levana Style AI — pratinjau percakapan (tanpa foto & tanpa kartu kotak).
+const VINE_STEPS = [
+  { title: "Jawab 7 pertanyaan ringan", text: "Aktivitas, bentuk wajah, undertone, dan outfit favoritmu." },
+  { title: "Dapatkan gaya & shade yang pas", text: "Rekomendasi gaya hijab dan warna yang paling serasi untukmu." },
+  { title: "Ikuti cara pakainya", text: "Tutorial langkah demi langkah, plus tanya-jawab lanjutan dengan AI." },
 ];
 
-const TESTIMONIALS = [
-  {
-    quote:
-      "Ukurannya pas banget buat ngampus! Nggak kepanjangan semasa ke lapangan ataupun pas duduk lama, dan nggak gampang kusut walau jalan cepat antar kelas.",
-    author: "Nadia Khairani",
-    role: "Mahasiswi Semester 5 • Pemakai Mini Pashmina Reguler",
-  },
-  {
-    quote:
-      "Bahannya jatuh cantik, kuat, tapi tetap terasa ringan di kulit. Dari pagi sampai sore tetap rapi dan nggak gampang geser sama sekali.",
-    author: "Salma Amalia",
-    role: "Mahasiswi Semester 3 • Pemakai Mini Pashmina Reguler",
-  },
-  {
-    quote:
-      "Simpel, simpan nya gampang banget di tas kuliah yang udah penuh laptop. Warnanya juga kalem dan cocok buat dipakai bareng kemeja atau outer.",
-    author: "Talita Azzahra",
-    role: "Mahasiswi Semester 7 • Pemakai Mini Pashmina Reguler",
-  },
-];
+function ChatPreview() {
+  return (
+    <Link href="/style" aria-label="Mulai konsultasi dengan Levana Style AI" className="group relative mx-auto block w-full max-w-[480px] py-6">
+      {/* soft organic backdrop */}
+      <svg viewBox="0 0 480 420" preserveAspectRatio="none" className="absolute inset-0 -z-0 size-full" aria-hidden="true">
+        <path d="M60 70C120 10 300 0 400 50s96 170 50 250-170 120-290 92S-20 290 8 200 0 130 60 70Z" fill="var(--color-surface)" opacity=".75" />
+      </svg>
+      <div className="relative space-y-3 px-5 sm:px-8" aria-hidden="true">
+        <div className="flex items-end gap-2">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand font-serif text-sm text-white">L</span>
+          <p className="max-w-[80%] rounded-2xl rounded-bl-sm bg-surface px-4 py-2.5 text-sm text-ink shadow-sm">Hai! Biasanya kamu pakai hijab untuk aktivitas apa?</p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-1.5 pl-10">
+          {["📚 Kuliah harian", "🎤 Presentasi", "☕ Nugas di kafe"].map((c, i) => (
+            <span key={c} className={i === 0 ? "rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white" : "rounded-full border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink-2"}>{c}</span>
+          ))}
+        </div>
+        <div className="flex items-end gap-2">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand font-serif text-sm text-white">L</span>
+          <p className="max-w-[80%] rounded-2xl rounded-bl-sm bg-surface px-4 py-2.5 text-sm text-ink shadow-sm">Kalau undertone kulitmu, cenderung hangat atau sejuk?</p>
+        </div>
+        <div className="flex justify-end pl-10">
+          <span className="rounded-2xl rounded-br-sm bg-brand px-4 py-2.5 text-sm text-white">Hangat, agak sawo matang</span>
+        </div>
+        <div className="flex items-end gap-2">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand font-serif text-sm text-white">L</span>
+          <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-brand/20 bg-surface px-4 py-3 text-sm text-ink shadow-md">
+            <p className="text-2xs font-semibold tracking-caps text-brand-hover uppercase">Gaya yang cocok untukmu</p>
+            <p className="mt-1 font-serif text-xl">Drape Bahu Santai</p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
+              <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-full bg-[#d49a9a]" /> Shade Mawar Dusty</span>
+              <span>±2 menit · 2 jarum</span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 pl-10 text-xs text-ink-3">
+          <span className="flex gap-1" aria-hidden="true">
+            {[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-ink-3/60 motion-reduce:animate-none" style={{ animationDelay: `${i * 0.15}s` }} />)}
+          </span>
+          Menyiapkan cara pakainya…
+        </div>
+      </div>
+    </Link>
+  );
+}
 
-const FAQS = [
-  {
-    q: "Berapa ukuran Mini Pashmina Levana Studio dan apakah cukup untuk menutupi fitur dengan rapi?",
-    a: "Mini Pashmina memiliki ukuran praktis 165 x 45 cm, ukuran ini dirancang khusus agar pas proporsional di pundak tanpa tumpukan kain yang tebal dan gerah di leher, serta tetap menutupi leher dan dada atas dengan rapi menggunakan peniti atau jarum pentul favoritmu.",
-  },
-  {
-    q: "Bahan apa yang digunakan dan apakah mudah kusut saat disimpan di tas kuliah?",
-    a: "Menggunakan bahan pilihan yang lembut, adem, dan tidak mudah kusut sehingga tetap rapi saat dibawa beraktivitas seharian di dalam tas.",
-  },
-  {
-    q: "Apakah butuh jarum atau peniti khusus saat memakainya?",
-    a: "Cukup gunakan jarum pentul atau peniti kecil sesuai gaya lilitan atau drape yang kamu pilih.",
-  },
-  {
-    q: "Berapa lama estimasi dan ketentuan ongkos kirim?",
-    a: "Estimasi pengiriman mengikuti layanan ekspedisi yang dipilih saat checkout dan dapat dipantau melalui halaman riwayat pesanan maupun cek resi.",
-  },
-  {
-    q: "Bagaimana jika warna yang diterima tidak sesuai dengan ekspektasi?",
-    a: "Pastikan mengecek katalog warna dan hubungi admin/customer service Levana Studio dengan menyertakan nomor pesanan serta foto/video unboxing.",
-  },
-];
+function StyleAiInvite() {
+  return (
+    <section id="gaya" className="relative scroll-mt-32 overflow-hidden bg-subtle">
+      {/* organic top edge */}
+      <svg viewBox="0 0 1440 60" preserveAspectRatio="none" className="block h-10 w-full text-canvas sm:h-14" aria-hidden="true">
+        <path d="M0 0H1440V22C1200 62 960 6 720 30S240 58 0 22Z" fill="currentColor" />
+      </svg>
 
-function formatRupiah(amount: number) {
-  return `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
+      <div className="container-page grid items-center gap-10 py-10 lg:grid-cols-[1fr_1fr] lg:py-14">
+        <div>
+          <p className="eyebrow inline-flex items-center gap-1.5"><Sparkles size={14} /> Levana Style AI</p>
+          <h2 className="mt-3 text-4xl leading-[1.1] sm:text-5xl">
+            Bingung pakai gaya apa<br /><em className="text-brand-hover">hari ini?</em>
+          </h2>
+          <p className="mt-4 max-w-md text-base leading-7">
+            Ngobrol sebentar dengan stylist hijab pribadimu. Style AI meracik gaya, shade, dan cara pakai mini pashmina yang paling pas untukmu.
+          </p>
+
+          <ol className="relative mt-8 max-w-md space-y-6 pl-12">
+            <span className="absolute top-3 bottom-3 left-[17px] border-l-2 border-dashed border-brand/30" aria-hidden="true" />
+            {VINE_STEPS.map((st, i) => (
+              <li key={st.title} className="relative">
+                <span className="num absolute top-0 -left-12 flex size-9 items-center justify-center rounded-full bg-brand font-serif text-base text-white ring-4 ring-subtle">{i + 1}</span>
+                <p className="font-semibold text-ink">{st.title}</p>
+                <p className="mt-0.5 text-sm leading-6 text-ink-2">{st.text}</p>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Link href="/style" className="btn-primary btn-lg rounded-full px-7">Mulai konsultasi gaya <ArrowRight size={16} /></Link>
+            <span className="text-sm text-ink-3">Gratis · ±1 menit · tanpa login</span>
+          </div>
+        </div>
+
+        <ChatPreview />
+      </div>
+    </section>
+  );
+}
+
+function Faq() {
+  return (
+    <section className="bg-subtle py-14">
+      <div className="container-page">
+        <div className="mx-auto max-w-xl text-center">
+          <span className="eyebrow">Informasi &amp; Bantuan</span>
+          <h2 className="mt-3 text-3xl sm:text-4xl">Pertanyaan yang Sering Ditanyakan</h2>
+          <p className="mt-3 text-sm leading-6">Segala hal yang ingin kamu ketahui tentang produk Mini Pashmina Levana Studio, bahan, perawatan, hingga pengiriman pesananmu.</p>
+        </div>
+        <div className="mt-8"><FaqList items={FAQ} /></div>
+      </div>
+    </section>
+  );
+}
+
+function Cta() {
+  return (
+    <section className="py-10">
+      <div className="container-page">
+        <div className="rounded-3xl border border-line bg-surface px-6 py-12 text-center">
+          <span className="eyebrow">Siap Tampil Percaya Diri</span>
+          <h2 className="mx-auto mt-4 max-w-2xl text-4xl leading-tight sm:text-5xl">
+            Kuliah Nyaman dengan <em className="text-brand-hover">Mini Pashmina</em>
+          </h2>
+          <p className="mt-4">Bahan 100% micro-modal 160 × 65 cm yang adem, praktis, dan rapi seharian di kampus.</p>
+          <Link href="/shop" className="btn-primary mt-6 btn-lg">Belanja Mini Pashmina <ArrowRight size={14} /></Link>
+          <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-6 border-t border-line pt-4 text-xs text-ink-3">
+            <span className="flex items-center gap-1.5"><Feather size={14} className="text-brand-hover" /> Micro-Modal Alami</span>
+            <span className="flex items-center gap-1.5"><Truck size={14} className="text-brand-hover" /> Kirim ke Seluruh Indonesia</span>
+            <span className="flex items-center gap-1.5"><Ruler size={14} className="text-brand-hover" /> Satu Ukuran 160 × 65 cm</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function HomePage(): React.JSX.Element {
-  const [products, setProducts] = useState<ProductRow[]>([]);
-  const [loadingProducts, setLoadingProducts] = useState<boolean>(true);
-  const [openPillar, setOpenPillar] = useState<string | null>("praktis");
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
-  const [searchOpen, setSearchOpen] = useState<boolean>(false);
-  const [quickSearch, setQuickSearch] = useState<string>("");
-
+  // support links like "/#gaya"
   useEffect(() => {
-    let active = true;
-
-    async function loadProducts() {
-      setLoadingProducts(true);
-      const { data, error } = await supabase
-        .from("menus")
-        .select("*")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false })
-        .limit(4);
-
-      if (!active) return;
-
-      if (!error && Array.isArray(data)) {
-        setProducts(
-          data.map((row) => ({
-            id: String(row.id),
-            name: String(row.name || "Mini Pashmina"),
-            category: String(row.category || "Mini Pashmina"),
-            sku: row.sku ? String(row.sku) : null,
-            shade_label: row.shade_label ? String(row.shade_label) : null,
-            shade_color: row.shade_color ? String(row.shade_color) : "#7a1212",
-            material_spec: row.material_spec ? String(row.material_spec) : null,
-            image_url: row.image_url ? String(row.image_url) : null,
-            images: Array.isArray(row.images) ? row.images.map(String) : null,
-            price: Number(row.price || 0),
-            stock: Number(row.stock ?? 0),
-          }))
-        );
-      } else {
-        setProducts([]);
-      }
-      setLoadingProducts(false);
-    }
-
-    loadProducts();
-    return () => {
-      active = false;
-    };
+    const hash = window.location.hash;
+    if (!hash) return;
+    const t = setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
+    return () => clearTimeout(t);
   }, []);
-
-  const toggleWishlist = (id: string) => {
-    setWishlistIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
   return (
-    <div className="min-h-screen bg-[#f7f1ea] text-[#241712]">
-      {/* Top Announcement Bar */}
-      <div className="bg-[#7a1212] px-4 py-1.5 text-center text-[10px] font-semibold tracking-wider text-[#fdf7f2] uppercase">
-        PENGIRIMAN CEPAT KE INDONESIA • GRATIS ONGKIR PESANAN PERTAMA • KODE: WELLCOME10
-      </div>
-
-      {/* Header / Navbar */}
-      <header className="sticky top-0 z-30 border-b border-[#e8ddd0] bg-[#fbf7f2]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link href="/" className="leading-none">
-            <span className="block font-serif text-lg font-bold tracking-wide text-[#7a1212]">
-              LEVANA
-            </span>
-            <span className="block text-[9px] font-semibold tracking-widest text-[#8c776b] uppercase">
-              WEAR YOUR STORY
-            </span>
-          </Link>
-
-          <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-wider text-[#523f36] uppercase md:flex">
-            <Link href="/" className="text-[#7a1212]">
-              BERANDA
-            </Link>
-            <Link href="/shop" className="hover:text-[#7a1212]">
-              BELANJA
-            </Link>
-            <Link href="/style" className="hover:text-[#7a1212]">
-              INSPIRASI GAYA
-            </Link>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              PANDUAN
-            </Link>
-            <Link href="/about" className="hover:text-[#7a1212]">
-              PERTANYAAN
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-3 text-[#46342c]">
-            <button
-              type="button"
-              onClick={() => setSearchOpen((prev) => !prev)}
-              aria-label="Cari produk"
-              className="rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-            <Link
-              href="/customer/cart"
-              aria-label="Keranjang"
-              className="rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <ShoppingBag className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/auth"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#dfd2c3] bg-white px-3 py-1.5 text-[10px] font-bold tracking-wider text-[#241712] uppercase hover:border-[#7a1212]"
-            >
-              <User className="h-3.5 w-3.5 text-[#7a1212]" />
-              <span>MASUK / DAFTAR</span>
-            </Link>
-          </div>
-        </div>
-
-        {searchOpen && (
-          <div className="border-t border-[#e8ddd0] bg-white px-4 py-2.5">
-            <div className="mx-auto flex max-w-2xl items-center gap-2">
-              <input
-                type="text"
-                value={quickSearch}
-                onChange={(e) => setQuickSearch(e.target.value)}
-                placeholder="Cari Mini Pashmina, warna, atau gaya..."
-                className="w-full rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-3 py-1.5 text-xs outline-none focus:border-[#7a1212]"
-              />
-              <Link
-                href={
-                  quickSearch.trim()
-                    ? `/shop?q=${encodeURIComponent(quickSearch.trim())}`
-                    : "/shop"
-                }
-                className="rounded-lg bg-[#7a1212] px-3.5 py-1.5 text-xs font-semibold text-white"
-              >
-                Cari
-              </Link>
-            </div>
-          </div>
-        )}
-      </header>
-
-      {/* 1. Hero Section */}
-      <section className="mx-auto max-w-6xl px-4 pt-10 pb-8 text-center sm:px-6">
-        <p className="text-[10px] font-bold tracking-[0.18em] text-[#8c776b] uppercase">
-          LE LEVANA STUDIO • DAILY HIJAB LOOK
-        </p>
-        <h1 className="mx-auto mt-2.5 max-w-2xl font-serif text-3xl font-bold leading-tight text-[#241712] sm:text-5xl">
-          Praktis Tanpa Ribet,{" "}
-          <span className="italic text-[#7a1212]">Nyaman Seharian di Kampus</span>
-        </h1>
-        <p className="mx-auto mt-3 max-w-lg text-xs leading-relaxed text-[#6b584e]">
-          Mini pashmina berdesain simpel, praktis, dan compact untuk
-          menyempurnakan gaya kuliah harianmu. Ringan, adem, dan mudah diatur
-          dimana saja.
-        </p>
-
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-          <Link
-            href="/shop"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#7a1212] px-5 py-2.5 text-[11px] font-bold tracking-wider text-white uppercase hover:bg-[#5e0d0d]"
-          >
-            <span>BELANJA MINI PASHMINA</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-          <Link
-            href="/style-ai"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfd2c3] bg-white px-5 py-2.5 text-[11px] font-bold tracking-wider text-[#241712] uppercase hover:bg-[#fbf7f2]"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#7a1212]" />
-            <span>LIHAT PANDUAN GAYA</span>
-          </Link>
-        </div>
-
-        {/* Strip Foto Lookbook */}
-        <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {HERO_STRIP.map((item, idx) => (
-            <div
-              key={idx}
-              className="overflow-hidden rounded-xl border border-[#e7dcd0] bg-white shadow-2xs"
-            >
-              <img
-                src={item.src}
-                alt={item.alt}
-                className="aspect-[3/4] w-full object-cover"
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* 3 Keunggulan Utama */}
-        <div className="mt-8 grid grid-cols-1 gap-4 border-t border-[#e8ddd0] pt-6 text-left sm:grid-cols-3">
-          {VALUE_ITEMS.map((v, idx) => (
-            <div key={idx} className="rounded-xl bg-[#fbf7f2] p-4 border border-[#ede3d7]">
-              <h2 className="text-xs font-bold text-[#241712]">{v.title}</h2>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#6b584e]">
-                {v.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 2. Produk Unggulan / Mini Pashmina dalam 4 Nuansa Warna */}
-      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-bold tracking-widest text-[#8c776b] uppercase">
-              KOLEKSI PILIHAN • READY STOCK
-            </p>
-            <h2 className="mt-1 font-serif text-2xl font-bold text-[#241712]">
-              Mini Pashmina dalam 4 Nuansa Warna
-            </h2>
-            <p className="mt-0.5 text-[11px] text-[#6b584e]">
-              Satu ukuran esensial (165 x 45 cm) yang jatuh anggun, halus, hadir
-              dalam pilihan warna untuk kelas pagi hingga hangout santai.
-            </p>
-          </div>
-          <Link
-            href="/shop"
-            className="text-[11px] font-bold tracking-wider text-[#7a1212] uppercase hover:underline"
-          >
-            KOLEKSI SEMUA WARNA →
-          </Link>
-        </div>
-
-        {loadingProducts ? (
-          <p className="mt-6 text-xs text-[#6b584e]">Memuat produk...</p>
-        ) : products.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-[#e7dcd0] bg-white p-6 text-xs text-[#6b584e]">
-            Belum ada produk aktif di katalog. Tambahkan produk melalui halaman
-            Admin atau cek koneksi Supabase.
-          </div>
-        ) : (
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((item) => {
-              const imgSrc =
-                item.image_url ||
-                (item.images && item.images[0]) ||
-                "/images/product-burgundy.png";
-              const wished = wishlistIds.includes(item.id);
-
-              return (
-                <div
-                  key={item.id}
-                  className="group overflow-hidden rounded-xl border border-[#e7dcd0] bg-white"
-                >
-                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#f3ece3]">
-                    <Link href={`/product/${item.id}`}>
-                      <img
-                        src={imgSrc}
-                        alt={item.name}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                    </Link>
-                    <span className="absolute top-2.5 left-2.5 rounded bg-[#7a1212] px-2 py-0.5 text-[9px] font-bold tracking-wider text-white uppercase">
-                      TERLARIS
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleWishlist(item.id)}
-                      aria-label="Simpan ke wishlist"
-                      className="absolute top-2.5 right-2.5 rounded-full bg-white/90 p-1.5 text-[#7a1212] shadow-2xs"
-                    >
-                      <Heart
-                        className={`h-3.5 w-3.5 ${wished ? "fill-[#7a1212]" : ""}`}
-                      />
-                    </button>
-                  </div>
-
-                  <div className="p-3.5">
-                    <Link href={`/product/${item.id}`}>
-                      <h3 className="text-xs font-bold text-[#241712] hover:text-[#7a1212]">
-                        {item.name}
-                      </h3>
-                    </Link>
-                    <p className="mt-1 inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#7a1212]">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full border border-black/10"
-                        style={{ backgroundColor: item.shade_color || "#7a1212" }}
-                      />
-                      <span>{item.shade_label || item.category}</span>
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-between border-t border-[#f2eae0] pt-2.5 text-xs">
-                      <span className="font-bold text-[#241712]">
-                        {formatRupiah(item.price)}
-                      </span>
-                      <span className="text-[10px] text-[#7c6a60]">
-                        {item.stock > 0 ? "READY STOK" : "HABIS"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 3. Diciptakan Khusus untuk Dinamika Mahasiswi + Card Merah Mengenal Levana Studio */}
-      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="text-center">
-          <p className="text-[10px] font-bold tracking-widest text-[#8c776b] uppercase">
-            DESAIN KHUSUS • CAMPUS LIFE
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-bold text-[#241712]">
-            Diciptakan Khusus untuk Dinamika Mahasiswi
-          </h2>
-          <p className="mx-auto mt-1 max-w-lg text-[11px] text-[#6b584e]">
-            Kami memahami padatnya jadwal kuliah dan mobilitas harianmu. Levana
-            Studio hadir menyederhanakan rutinitas hijabmu tanpa mengurangi keanggunan.
-          </p>
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
-            {PILLARS.map((p) => {
-              const isOpen = openPillar === p.key;
-              return (
-                <div
-                  key={p.key}
-                  className="rounded-xl border border-[#e7dcd0] bg-white p-4"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenPillar(isOpen ? null : p.key)}
-                    className="flex w-full items-center justify-between text-left"
-                  >
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#241712]">
-                      <Feather className="h-3.5 w-3.5 text-[#7a1212]" />
-                      <span>{p.title}</span>
-                    </span>
-                    {isOpen ? (
-                      <ChevronUp className="h-3.5 w-3.5 text-[#7a1212]" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5 text-[#7c6a60]" />
-                    )}
-                  </button>
-                  {isOpen && (
-                    <p className="mt-2 text-[11px] leading-relaxed text-[#6b584e]">
-                      {p.detail}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-col justify-between rounded-2xl bg-[#7a1212] p-6 text-white lg:col-span-5">
-            <div>
-              <p className="text-[10px] font-bold tracking-widest text-[#f3d8d8] uppercase">
-                TENTANG LEVANA STUDIO
-              </p>
-              <h3 className="mt-1.5 font-serif text-2xl font-bold">
-                Mengenal Levana Studio
-              </h3>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#f9ecec]">
-                Levana Studio merupakan brand fashion hijab yang menghadirkan
-                mini pashmina untuk melengkapi gaya sehari-hari. Dengan desain
-                simpel, praktis, dan compact, Levana menawarkan pashmina yang
-                nyaman dan mudah dibentuk dengan berbagai gaya anti ribet.
-              </p>
-            </div>
-            <div className="mt-6 flex items-center justify-between border-t border-white/15 pt-4">
-              <span className="text-[10px] tracking-wider text-[#f3d8d8] uppercase">
-                MADE FOR CAMPUS
-              </span>
-              <Link
-                href="/about"
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[10px] font-bold tracking-wider text-[#7a1212] uppercase hover:bg-[#fdf2f2]"
-              >
-                <span>JELAJAHI CERITA KAMI</span>
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Inspirasi Padu-Padan Kampus */}
-      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-bold tracking-widest text-[#8c776b] uppercase">
-              INSPIRASI GAYA • LOOKBOOK KAMPUS
-            </p>
-            <h2 className="mt-1 font-serif text-2xl font-bold text-[#241712]">
-              Inspirasi Padu-Padan Kampus
-            </h2>
-            <p className="mt-0.5 text-[11px] text-[#6b584e]">
-              Gaya drape simpel dan rapi yang effortless untuk perkuliahan hingga
-              hangout santai.
-            </p>
-          </div>
-          <Link
-            href="/style"
-            className="text-[11px] font-bold tracking-wider text-[#7a1212] uppercase hover:underline"
-          >
-            JELAJAHI KOLEKSI →
-          </Link>
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {STYLING_LOOKS.map((look, i) => (
-            <div
-              key={i}
-              className="overflow-hidden rounded-xl border border-[#e7dcd0] bg-white"
-            >
-              <div className="relative aspect-[4/4] w-full overflow-hidden bg-[#f3ece3]">
-                <img
-                  src={look.image}
-                  alt={look.title}
-                  className="h-full w-full object-cover"
-                />
-                <span className="absolute bottom-3 left-3 rounded bg-[#7a1212] px-2 py-0.5 text-[9px] font-bold tracking-wider text-white uppercase">
-                  {look.badge}
-                </span>
-              </div>
-              <div className="p-4">
-                <p className="text-[9px] font-bold tracking-wider text-[#8c776b] uppercase">
-                  {look.tag}
-                </p>
-                <h3 className="mt-1 font-serif text-base font-bold text-[#241712]">
-                  {look.title}
-                </h3>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#6b584e]">
-                  {look.desc}
-                </p>
-                <Link
-                  href="/style-ai"
-                  className="mt-3 inline-flex items-center gap-1 text-[10px] font-bold tracking-wider text-[#7a1212] uppercase hover:underline"
-                >
-                  <span>{look.cta}</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. Cerita Mahasiswi yang Memakainya Tiap Hari */}
-      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <div className="text-center">
-          <p className="text-[10px] font-bold tracking-widest text-[#8c776b] uppercase">
-            ULASAN KOMUNITAS • REAL STORY
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-bold text-[#241712]">
-            Cerita Mahasiswi yang Memakainya Tiap Hari
-          </h2>
-          <p className="mt-0.5 text-[11px] text-[#6b584e]">
-            Kesan jujur dari komunitas pemakai hijab rutin di kelas, ruang tugas,
-            hingga perjalanan harian.
-          </p>
-        </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {TESTIMONIALS.map((t, idx) => (
-            <div
-              key={idx}
-              className="flex flex-col justify-between rounded-xl border border-[#e7dcd0] bg-[#fbf7f2] p-5"
-            >
-              <div>
-                <p className="text-xs text-[#7a1212]">★★★★★</p>
-                <p className="mt-2.5 text-xs leading-relaxed text-[#3b2a22]">
-                  &ldquo;{t.quote}&rdquo;
-                </p>
-              </div>
-              <div className="mt-4 border-t border-[#eadfd2] pt-3">
-                <p className="text-xs font-bold text-[#241712]">{t.author}</p>
-                <p className="text-[10px] text-[#7c6a60]">{t.role}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 6. Pertanyaan yang Sering Ditanyakan (FAQ) */}
-      <section className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-        <div className="text-center">
-          <p className="text-[10px] font-bold tracking-widest text-[#8c776b] uppercase">
-            INFORMASI LANJUTAN
-          </p>
-          <h2 className="mt-1 font-serif text-2xl font-bold text-[#241712]">
-            Pertanyaan yang Sering Ditanyakan
-          </h2>
-          <p className="mt-0.5 text-[11px] text-[#6b584e]">
-            Segala hal yang ingin kamu ketahui tentang produk Mini Pashmina Levana
-            Studio, bahan, perawatan, hingga pengiriman pesananmu.
-          </p>
-        </div>
-
-        <div className="mt-6 space-y-2.5">
-          {FAQS.map((item, idx) => {
-            const open = openFaqIdx === idx;
-            return (
-              <div
-                key={idx}
-                className="overflow-hidden rounded-xl border border-[#e7dcd0] bg-white"
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenFaqIdx(open ? null : idx)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-xs font-semibold text-[#241712]"
-                >
-                  <span>{item.q}</span>
-                  <span className="shrink-0 text-[#7a1212]">
-                    {open ? "−" : "+"}
-                  </span>
-                </button>
-                {open && (
-                  <div className="border-t border-[#f2eae0] bg-[#fbf7f2] px-4 py-3 text-[11px] leading-relaxed text-[#5c493f]">
-                    {item.a}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 7. Bottom CTA Banner */}
-      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="rounded-2xl border border-[#e7dcd0] bg-[#fbf7f2] px-6 py-10 text-center">
-          <p className="text-[10px] font-bold tracking-widest text-[#8c776b] uppercase">
-            SIAP TAMPIL PERCAYA DIRI
-          </p>
-          <h2 className="mt-1.5 font-serif text-3xl font-bold text-[#241712]">
-            Kuliah Nyaman dengan{" "}
-            <span className="italic text-[#7a1212]">Mini Pashmina</span>
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-xs text-[#6b584e]">
-            Bahan 100% micro modal 165 x 45 cm yang adem, praktis, dan rapi
-            seharian di kampus.
-          </p>
-          <div className="mt-5">
-            <Link
-              href="/shop"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#7a1212] px-6 py-2.5 text-[11px] font-bold tracking-wider text-white uppercase hover:bg-[#5e0d0d]"
-            >
-              <span>BELANJA MINI PASHMINA</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-6 text-[10px] font-semibold tracking-wider text-[#6b584e] uppercase">
-            <span className="inline-flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#7a1212]" />
-              PRODUK ORIGINAL ASLI
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Layers className="h-3.5 w-3.5 text-[#7a1212]" />
-              PENGIRIMAN CEPAT SE-INDONESIA
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MessageCircle className="h-3.5 w-3.5 text-[#7a1212]" />
-              DUKUNGAN KAKAK CANTIK
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. Footer */}
-      <footer className="border-t border-[#e7dcd0] bg-white pt-10 pb-6 text-xs text-[#6b584e]">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:px-6 md:grid-cols-12">
-          <div className="space-y-2.5 md:col-span-4">
-            <p className="font-serif text-lg font-bold text-[#7a1212]">
-              Levana Studio
-            </p>
-            <p className="text-[10px] font-semibold tracking-wider text-[#8c776b] uppercase">
-              SIMPLIFY YOUR LOOK • WEAR YOUR STORY
-            </p>
-            <p className="text-[11px] leading-relaxed">
-              Koleksi esensial hijab micro modal dengan ukuran dan bahan ideal
-              untuk melengkapi praktis dan kenyamanan di setiap aktivitas.
-            </p>
-            <div className="space-y-1 pt-1 text-[11px]">
-              <p className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>Studio Jakarta Selatan DKI Jakarta Indonesia</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>info@levanastudio.id</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <MessageCircle className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>WhatsApp Concierge: +62 821-8892-1992</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              BELANJA
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Mini Pashmina (165x45 cm)
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Katalog Lengkap
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Bahan Micro Modal
-                </Link>
-              </li>
-              <li>
-                <Link href="/tracking" className="hover:text-[#7a1212]">
-                  Cek Menentukan Warna
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              GAYA &amp; INSPIRASI
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Inspirasi Gaya Kuliah
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Rekomendasi Padu Padan
-                </Link>
-              </li>
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Lookbook Kampus vs Santai
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Komunitas #LevanaStudi
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              PANDUAN &amp; BANTUAN
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Perawatan Kain
-                </Link>
-              </li>
-              <li>
-                <Link href="/tracking" className="hover:text-[#7a1212]">
-                  Kebijakan Ongkos Kirim
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Proses Penukaran Umum
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Garansi 7 Hari Tukar Warna
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              LEVALA STUDIO
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Cerita Brand
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Nilai &amp; Komitmen Studio
-                </Link>
-              </li>
-              <li>
-                <Link href="/tracking" className="hover:text-[#7a1212]">
-                  Pusat &amp; Partner Store
-                </Link>
-              </li>
-              <li>
-                <Link href="/auth" className="hover:text-[#7a1212]">
-                  Kontak Pesanan
-                </Link>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-8 flex max-w-6xl flex-col items-center justify-between gap-2 border-t border-[#f0e6da] px-4 pt-4 text-[10px] text-[#8c776b] sm:flex-row sm:px-6">
-          <p>© 2026 Levana Studio. Hak Cipta Dilindungi. Dibuat dengan semangat di Jakarta.</p>
-          <div className="flex items-center gap-3">
-            <Link href="/admin/login" className="hover:text-[#7a1212]">
-              Portal Admin
-            </Link>
-            <span>•</span>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              Syarat &amp; Ketentuan
-            </Link>
-          </div>
-        </div>
-      </footer>
-    </div>
+    <PublicLayout>
+      <Hero />
+      <Featured />
+      <BrandHighlight />
+      <StyleAiInvite />
+      <Faq />
+      <Cta />
+    </PublicLayout>
   );
 }

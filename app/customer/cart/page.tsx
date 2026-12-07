@@ -25,6 +25,10 @@ import {
   X,
 } from "lucide-react";
 
+import PublicLayout from "@/components/public/PublicLayout";
+import { Breadcrumb } from "@/components/public/ui";
+import { cartMergeKey, enrichDbCartRows } from "@/lib/public/cartMerge";
+
 type CartItemRow = {
   id: string;
   cartItemId?: string;
@@ -52,6 +56,7 @@ function formatRupiah(amount: number) {
 }
 
 function mergeCartItems(rawItems: Record<string, unknown>[]): CartItemRow[] {
+  const dbKeys = new Set<string>();
   const merged = new Map<string, CartItemRow>();
 
   rawItems.forEach((raw, idx) => {
@@ -67,7 +72,8 @@ function mergeCartItems(rawItems: Record<string, unknown>[]): CartItemRow[] {
       raw.id || raw.product_id || raw.menu_id || `cart-item-${idx}`
     );
     const variant = String(raw.variant || raw.shade_name || "Burgundy Elegan");
-    const mergeKey = `${rawMenuId || id}::${variant}`;
+    const mergeKey = cartMergeKey(rawMenuId, id, variant);
+    const fromDb = raw.__db === true;
     const qty = Math.max(1, Number(raw.quantity || 1));
     const price = Number(raw.price ?? 119000);
     const compareAtPrice =
@@ -96,7 +102,13 @@ function mergeCartItems(rawItems: Record<string, unknown>[]): CartItemRow[] {
 
     const existing = merged.get(mergeKey);
     if (existing) {
-      existing.quantity += qty;
+      // the database row is the source of truth; localStorage is only a mirror
+      if (fromDb) {
+        existing.quantity = dbKeys.has(mergeKey) ? existing.quantity + qty : qty;
+        dbKeys.add(mergeKey);
+      } else if (!dbKeys.has(mergeKey)) {
+        existing.quantity += qty;
+      }
       if (!existing.cartItemId && cartItemId) {
         existing.cartItemId = cartItemId;
       }
@@ -104,6 +116,7 @@ function mergeCartItems(rawItems: Record<string, unknown>[]): CartItemRow[] {
         existing.menuId = rawMenuId;
       }
     } else {
+      if (fromDb) dbKeys.add(mergeKey);
       merged.set(mergeKey, {
         id,
         cartItemId,
@@ -137,8 +150,8 @@ function CustomerCartInner(): React.JSX.Element {
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   const [items, setItems] = useState<CartItemRow[]>([]);
-  const [voucherInput, setVoucherInput] = useState<string>("HELLOMINI");
-  const [appliedVoucher, setAppliedVoucher] = useState<string>("HELLOMINI");
+  const [voucherInput, setVoucherInput] = useState<string>("");
+  const [appliedVoucher, setAppliedVoucher] = useState<string>("");
   const [voucherNotice, setVoucherNotice] = useState<string | null>(null);
   const [wishlistNotice, setWishlistNotice] = useState<string | null>(null);
 
@@ -251,7 +264,7 @@ function CustomerCartInner(): React.JSX.Element {
       const authUser = sessionData?.session?.user;
 
       if (!authUser) {
-        router.replace("/auth");
+        router.replace(`/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
 
@@ -323,6 +336,7 @@ function CustomerCartInner(): React.JSX.Element {
             collected.push({
               id: String(dbRow.menu_id || dbRow.id),
               cartItemId: String(dbRow.id),
+              __db: true,
               menu_id: dbRow.menu_id ? String(dbRow.menu_id) : null,
               quantity: Number(dbRow.quantity || 1),
             });
@@ -330,7 +344,7 @@ function CustomerCartInner(): React.JSX.Element {
         }
       }
 
-      const mergedList = mergeCartItems(collected);
+      const mergedList = mergeCartItems(await enrichDbCartRows(collected));
       if (active) {
         setItems(mergedList);
         persistLocalCart(mergedList);
@@ -423,7 +437,7 @@ function CustomerCartInner(): React.JSX.Element {
     } else {
       setAppliedVoucher("");
       setVoucherNotice(
-        "Kode voucher tidak dikenali. Coba gunakan 'HELLOMINI' untuk potongan 10%."
+        "Kode voucher tidak dikenali. Periksa lagi penulisannya ya."
       );
     }
   };
@@ -458,9 +472,9 @@ function CustomerCartInner(): React.JSX.Element {
         "levana_fallback_cart",
         JSON.stringify(listToCheckout)
       );
-      if (appliedVoucher) {
-        window.localStorage.setItem("levana_active_voucher", appliedVoucher);
-      }
+      // carry a voucher the shopper applied here over to checkout (never auto-applied)
+      if (appliedVoucher) window.localStorage.setItem("levana_active_voucher", appliedVoucher);
+      else window.localStorage.removeItem("levana_active_voucher");
     }
     router.push("/customer/checkout");
   };
@@ -500,187 +514,43 @@ function CustomerCartInner(): React.JSX.Element {
   const totalPayment = Math.max(0, subtotal - discountAmount);
 
   return (
-    <div className="min-h-screen bg-[#f7f1ea] text-[#241712]">
-      {/* Top Announcement Bar */}
-      <div className="bg-[#7a1212] px-4 py-1.5 text-center text-[10px] font-semibold tracking-wider text-[#fdf7f2] uppercase">
-        PENGIRIMAN CEPAT SE-INDONESIA • DISKON 10% ORDER PERTAMA: KODE
-        &lsquo;HELLOMINI&rsquo;
-      </div>
+    <PublicLayout>
+      <div className="text-ink">
 
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#e8ddd0] bg-[#fbf7f2]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link href="/customer/dashboard" className="leading-none">
-            <span className="font-serif text-lg font-bold tracking-wide text-[#7a1212]">
-              LEVANA
-            </span>
-            <span className="ml-1 text-[10px] font-semibold tracking-widest text-[#8c776b] uppercase">
-              - STUDIO
-            </span>
-          </Link>
-
-          <nav className="hidden items-center gap-6 text-[11px] font-semibold tracking-wider text-[#523f36] uppercase md:flex">
-            <Link href="/customer/dashboard" className="hover:text-[#7a1212]">
-              BERANDA
-            </Link>
-            <Link href="/shop" className="hover:text-[#7a1212]">
-              BELANJA
-            </Link>
-            <Link href="/style" className="hover:text-[#7a1212]">
-              INSPIRASI GAYA
-            </Link>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              PANDUAN
-            </Link>
-            <Link href="/about" className="hover:text-[#7a1212]">
-              TENTANG KAMI
-            </Link>
-          </nav>
-
-          <div
-            ref={profileRef}
-            className="relative flex items-center gap-2.5 text-[#46342c]"
-          >
-            <Link
-              href="/shop"
-              aria-label="Cari produk"
-              className="rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <Search className="h-4 w-4 text-[#241712]" />
-            </Link>
-
-            <Link
-              href="/customer/cart"
-              aria-label="Keranjang belanja"
-              className="relative rounded-full p-1.5 hover:bg-[#efe5d8]"
-            >
-              <ShoppingBag className="h-4 w-4 text-[#241712]" />
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#7a1212] px-1 text-[9px] font-bold text-white">
-                {headerCartQty}
-              </span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-expanded={menuOpen}
-              className="inline-flex items-center gap-2.5 rounded-full border border-[#dfd2c3] bg-white py-1 pr-3 pl-1.5 text-left transition hover:border-[#7a1212]"
-            >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={fullName}
-                  className="h-7 w-7 rounded-full object-cover"
-                />
-              ) : (
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7a1212] text-[10px] font-bold tracking-wide text-white">
-                  {initials}
-                </span>
-              )}
-              <span className="hidden leading-tight sm:block">
-                <span className="block text-[11px] font-bold text-[#241712]">
-                  Hi, {firstName}
-                </span>
-                <span className="block text-[10px] text-[#8c776b]">
-                  Member Levana
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-[#523f36] transition-transform ${
-                  menuOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {menuOpen && (
-              <div className="absolute top-full right-0 z-40 mt-2 w-60 overflow-hidden rounded-2xl border border-[#e7dcd0] bg-white shadow-lg">
-                <div className="border-b border-[#f0e6da] px-4 py-3">
-                  <p className="truncate text-xs font-bold text-[#241712]">
-                    {fullName}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-[#8c776b]">
-                    {email || "member@levanastudio.id"}
-                  </p>
-                </div>
-
-                <div className="divide-y divide-[#f5ede3] text-xs">
-                  <Link
-                    href="/customer/profile"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2.5 text-[#3b2a22] transition hover:bg-[#fbf7f2]"
-                  >
-                    <User className="h-4 w-4 text-[#7a1212]" />
-                    <span>Profil Saya</span>
-                  </Link>
-
-                  <Link
-                    href="/customer/orders"
-                    onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-2.5 text-[#3b2a22] transition hover:bg-[#fbf7f2]"
-                  >
-                    <ClipboardList className="h-4 w-4 text-[#7a1212]" />
-                    <span>Pesanan Saya</span>
-                  </Link>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left font-semibold text-[#7a1212] transition hover:bg-[#fff8f8]"
-                  >
-                    <LogOut className="h-4 w-4 text-[#7a1212]" />
-                    <span>Log Out</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-14 sm:px-6">
+      <div className="container-page pt-6 pb-20">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-[#8c776b] uppercase">
-          <Link href="/customer/dashboard" className="hover:text-[#7a1212]">
-            BERANDA
-          </Link>
-          <span>/</span>
-          <Link href="/shop" className="hover:text-[#7a1212]">
-            BELANJA
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-[#7a1212]">KERANJANG BELANJA</span>
-        </div>
+        <Breadcrumb items={[{ label: "Beranda", href: "/" }, { label: "Belanja", href: "/shop" }, { label: "Keranjang belanja" }]} />
 
         {/* Title & Security Badge */}
         <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-serif text-3xl font-bold text-[#241712]">
+              <h1 className="font-serif text-3xl text-ink font-medium">
                 Keranjang Belanja
               </h1>
-              <span className="rounded bg-[#f3e6dc] px-2 py-0.5 text-[10px] font-bold text-[#7a1212]">
+              <span className="rounded bg-subtle px-2 py-0.5 text-2xs font-semibold text-brand">
                 {items.length} Item
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#6b584e]">
+            <p className="mt-1 text-xs text-ink-2">
               Periksa kembali pilihan warna dan jumlah pesananmu sebelum
               melanjutkan ke tahap pembayaran.
             </p>
           </div>
 
-          <p className="inline-flex items-center gap-1.5 text-[10px] font-medium text-[#7c6a60]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#7a1212]" />
+          <p className="inline-flex items-center gap-1.5 text-2xs font-medium text-ink-2">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand" />
             <span>Transaksi Terenkripsi &amp; Aman</span>
           </p>
         </div>
 
         {wishlistNotice && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-[#e8f3ec] px-4 py-2.5 text-xs text-emerald-900">
+          <div className="mt-4 flex items-center justify-between rounded-xl border border-success/25 bg-success-soft px-4 py-2.5 text-xs text-success">
             <span>{wishlistNotice}</span>
             <button
               type="button"
               onClick={() => setWishlistNotice(null)}
-              className="text-emerald-800 hover:text-emerald-950"
+              className="text-success hover:text-success"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -688,23 +558,23 @@ function CustomerCartInner(): React.JSX.Element {
         )}
 
         {loading ? (
-          <div className="mt-6 rounded-2xl border border-[#e7dcd0] bg-white p-10 text-center text-xs text-[#7c6a60]">
+          <div className="mt-6 rounded-2xl border border-line bg-surface p-10 text-center text-xs text-ink-2">
             Memuat isi keranjang...
           </div>
         ) : items.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-[#e7dcd0] bg-white p-10 text-center">
-            <p className="font-serif text-lg font-bold text-[#241712]">
+          <div className="mt-6 rounded-2xl border border-line bg-surface p-10 text-center">
+            <p className="text-lg font-medium text-ink">
               Keranjang belanja kamu masih kosong
             </p>
-            <p className="mt-1 text-xs text-[#6b584e]">
+            <p className="mt-1 text-xs text-ink-2">
               Yuk pilih koleksi Mini Pashmina Micro-Modal favoritmu terlebih
               dahulu.
             </p>
             <Link
               href="/shop"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#7a1212] px-5 py-2.5 text-[10px] font-bold tracking-wider text-white uppercase hover:bg-[#5e0d0d]"
+              className="btn-primary btn-sm mt-4"
             >
-              <span>MULAI BELANJA</span>
+              <span>Mulai belanja</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -713,13 +583,13 @@ function CustomerCartInner(): React.JSX.Element {
             {/* Left Items Column */}
             <div className="space-y-3 lg:col-span-8">
               {/* Select All & Column Headers */}
-              <div className="flex items-center justify-between rounded-2xl border border-[#e7dcd0] bg-white px-4 py-3 text-[10px] font-bold tracking-wider text-[#8c776b] uppercase">
-                <label className="flex cursor-pointer items-center gap-2.5 text-[#241712]">
+              <div className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-2xs font-semibold tracking-caps text-ink-2 uppercase">
+                <label className="flex cursor-pointer items-center gap-2.5 text-ink">
                   <input
                     type="checkbox"
                     checked={allSelected}
                     onChange={handleToggleSelectAll}
-                    className="h-3.5 w-3.5 rounded border-[#cbb9a7] accent-[#7a1212]"
+                    className="h-3.5 w-3.5 rounded border-line-strong accent-brand"
                   />
                   <span>PILIH SEMUA</span>
                 </label>
@@ -735,7 +605,7 @@ function CustomerCartInner(): React.JSX.Element {
               {items.map((item, idx) => (
                 <div
                   key={`${item.id}-${item.variant}-${idx}`}
-                  className="rounded-2xl border border-[#e7dcd0] bg-white p-4"
+                  className="rounded-2xl border border-line bg-surface p-4"
                 >
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div className="flex items-start gap-3">
@@ -744,12 +614,12 @@ function CustomerCartInner(): React.JSX.Element {
                         checked={item.selected}
                         onChange={() => handleToggleItemSelect(idx)}
                         aria-label={`Pilih ${item.name}`}
-                        className="mt-7 h-3.5 w-3.5 shrink-0 rounded border-[#cbb9a7] accent-[#7a1212]"
+                        className="mt-7 h-3.5 w-3.5 shrink-0 rounded border-line-strong accent-brand"
                       />
 
                       <Link
                         href={`/product/${encodeURIComponent(item.id)}`}
-                        className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl border border-[#e7dcd0] bg-[#efe6db]"
+                        className="btn-secondary relative w-20 shrink-0"
                       >
                         <img
                           src={item.imageUrl}
@@ -757,25 +627,25 @@ function CustomerCartInner(): React.JSX.Element {
                           className="h-full w-full object-cover"
                         />
                         {item.badgeLabel && (
-                          <span className="absolute top-1.5 left-1.5 rounded bg-[#241712]/80 px-1.5 py-0.5 text-[8px] font-semibold text-white">
+                          <span className="absolute top-1.5 left-1.5 rounded bg-ink/80 px-1.5 py-0.5 text-2xs font-semibold text-white">
                             {item.badgeLabel}
                           </span>
                         )}
                       </Link>
 
                       <div className="min-w-0">
-                        <p className="text-[8px] font-bold tracking-wider text-[#8c776b] uppercase">
+                        <p className="text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                           MINI PASHMINA SERIES
                         </p>
                         <Link
                           href={`/product/${encodeURIComponent(item.id)}`}
-                          className="mt-0.5 block font-serif text-sm font-bold text-[#241712] hover:text-[#7a1212]"
+                          className="mt-0.5 block text-sm font-medium text-ink hover:text-brand"
                         >
                           {item.name}
                         </Link>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#6b584e]">
-                          <span className="inline-flex items-center gap-1 font-medium text-[#3b2a22]">
-                            <span className="h-2 w-2 rounded-full bg-[#7a1212]" />
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-ink-2">
+                          <span className="inline-flex items-center gap-1 font-medium text-ink">
+                            <span className="h-2 w-2 rounded-full bg-brand" />
                             <span>{item.variant}</span>
                           </span>
                           <span>•</span>
@@ -786,40 +656,40 @@ function CustomerCartInner(): React.JSX.Element {
 
                     <div className="flex items-center justify-between gap-4 pl-6 sm:justify-end sm:gap-6 sm:pl-0">
                       <div className="text-left sm:text-right">
-                        <p className="text-xs font-bold text-[#241712]">
+                        <p className="text-xs font-semibold text-ink">
                           {formatRupiah(item.price)}
                         </p>
                         {item.compareAtPrice &&
                           item.compareAtPrice > item.price && (
-                            <p className="text-[10px] text-[#9c8a7e] line-through">
+                            <p className="text-2xs text-ink-3 line-through">
                               {formatRupiah(item.compareAtPrice)}
                             </p>
                           )}
                       </div>
 
-                      <div className="flex h-8 items-center rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] px-1.5">
+                      <div className="flex h-8 items-center rounded-lg border border-line-strong bg-subtle px-1.5">
                         <button
                           type="button"
                           onClick={() => handleUpdateQty(idx, -1)}
                           aria-label="Kurangi jumlah"
-                          className="p-0.5 text-[#523f36] hover:text-[#7a1212]"
+                          className="p-0.5 text-ink-2 hover:text-brand"
                         >
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="min-w-[22px] text-center text-xs font-bold text-[#241712]">
+                        <span className="min-w-[22px] text-center text-xs font-semibold text-ink">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleUpdateQty(idx, 1)}
                           aria-label="Tambah jumlah"
-                          className="p-0.5 text-[#523f36] hover:text-[#7a1212]"
+                          className="p-0.5 text-ink-2 hover:text-brand"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
                       </div>
 
-                      <span className="min-w-[68px] text-right font-serif text-xs font-bold text-[#241712]">
+                      <span className="min-w-[68px] text-right text-xs font-medium text-ink">
                         {formatRupiah(item.price * item.quantity)}
                       </span>
 
@@ -827,7 +697,7 @@ function CustomerCartInner(): React.JSX.Element {
                         type="button"
                         onClick={() => handleRemoveItem(idx)}
                         aria-label="Hapus item"
-                        className="rounded-lg p-1 text-[#9c8a7e] transition hover:bg-[#fff4f4] hover:text-[#7a1212]"
+                        className="rounded-lg p-1 text-ink-3 transition hover:bg-brand-soft hover:text-brand"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -837,10 +707,10 @@ function CustomerCartInner(): React.JSX.Element {
               ))}
 
               {/* Bottom Links Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e7dcd0] bg-white px-4 py-3 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-xs">
                 <Link
                   href="/shop"
-                  className="inline-flex items-center gap-1.5 font-medium text-[#523f36] hover:text-[#7a1212]"
+                  className="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-brand"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Lanjut Belanja Koleksi Lain</span>
@@ -849,9 +719,9 @@ function CustomerCartInner(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={handleSaveAllToWishlist}
-                  className="inline-flex items-center gap-1.5 font-medium text-[#523f36] hover:text-[#7a1212]"
+                  className="inline-flex items-center gap-1.5 font-medium text-ink-2 hover:text-brand"
                 >
-                  <Heart className="h-3.5 w-3.5 text-[#7a1212]" />
+                  <Heart className="h-3.5 w-3.5 text-brand" />
                   <span>Simpan Seluruh Item ke Wishlist</span>
                 </button>
               </div>
@@ -859,47 +729,44 @@ function CustomerCartInner(): React.JSX.Element {
 
             {/* Right Summary Column */}
             <div className="lg:col-span-4">
-              <section className="rounded-2xl border border-[#e7dcd0] bg-white p-5">
-                <div className="flex items-center justify-between border-b border-[#f0e6da] pb-3">
-                  <h2 className="font-serif text-base font-bold text-[#241712]">
+              <section className="rounded-2xl border border-line bg-surface p-5">
+                <div className="flex items-center justify-between border-b border-line pb-3">
+                  <h2 className="text-base font-medium text-ink">
                     Ringkasan Belanja
                   </h2>
-                  <ShoppingBag className="h-4 w-4 text-[#7a1212]" />
+                  <ShoppingBag className="h-4 w-4 text-brand" />
                 </div>
 
-                <div className="mt-3.5 space-y-2.5 border-b border-[#f0e6da] pb-4 text-xs">
-                  <div className="flex justify-between text-[#523f36]">
+                <div className="mt-3.5 space-y-2.5 border-b border-line pb-4 text-xs">
+                  <div className="flex justify-between text-ink-2">
                     <span>Subtotal ({selectedQty} Barang)</span>
-                    <span className="font-semibold text-[#241712]">
+                    <span className="font-semibold text-ink">
                       {formatRupiah(subtotal)}
                     </span>
                   </div>
 
-                  <div className="flex justify-between text-[#7a1212]">
-                    <span className="inline-flex items-center gap-1">
-                      <Tag className="h-3 w-3" />
-                      <span>
-                        Diskon Promo ({appliedVoucher || "HELLOMINI"})
+                  {appliedVoucher && (
+                    <div className="flex justify-between text-brand">
+                      <span className="inline-flex items-center gap-1">
+                        <Tag className="h-3 w-3" />
+                        <span>Diskon voucher ({appliedVoucher})</span>
                       </span>
-                    </span>
-                    <span className="font-semibold">
-                      -{formatRupiah(discountAmount)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-start justify-between gap-2 text-[#523f36]">
-                    <div>
-                      <span className="block font-medium text-[#241712]">
-                        Estimasi Ongkos Kirim
-                      </span>
-                      <span className="block text-[10px] text-[#8c776b]">
-                        Jakarta Selatan via JNE/SiCepat
-                      </span>
-                      <span className="block text-[9px] text-[#9c8a7e]">
-                        (Mulai Rp 10.000)
+                      <span className="font-semibold">
+                        -{formatRupiah(discountAmount)}
                       </span>
                     </div>
-                    <span className="shrink-0 italic text-[#7c6a60]">
+                  )}
+
+                  <div className="flex items-start justify-between gap-2 text-ink-2">
+                    <div>
+                      <span className="block font-medium text-ink">
+                        Estimasi Ongkos Kirim
+                      </span>
+                      <span className="block text-2xs text-ink-2">
+                        Dari Jakarta Selatan via JNE, SiCepat, atau J&amp;T
+                      </span>
+                    </div>
+                    <span className="shrink-0 italic text-ink-2">
                       Dihitung saat checkout
                     </span>
                   </div>
@@ -907,47 +774,47 @@ function CustomerCartInner(): React.JSX.Element {
 
                 <div className="mt-4">
                   <div className="flex items-baseline justify-between">
-                    <span className="font-serif text-sm font-bold text-[#241712]">
+                    <span className="text-sm font-medium text-ink">
                       Total Pembayaran
                     </span>
-                    <span className="font-serif text-xl font-bold text-[#7a1212]">
+                    <span className="text-xl font-medium text-brand">
                       {formatRupiah(totalPayment)}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-right text-[9px] text-[#8c776b]">
-                    Termasuk pajak &amp; penanganan studio
+                  <p className="mt-0.5 text-right text-2xs text-ink-2">
+                    Belum termasuk ongkir &amp; biaya layanan
                   </p>
                 </div>
 
                 {/* Voucher Box */}
                 <div className="mt-4">
-                  <label className="block text-[9px] font-bold tracking-wider text-[#6b584e] uppercase">
+                  <label className="block text-2xs font-semibold tracking-caps text-ink-2 uppercase">
                     KODE VOUCHER PROMO
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <div className="relative flex-1">
-                      <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8c776b]" />
+                      <Tag className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
                       <input
                         type="text"
                         value={voucherInput}
                         onChange={(e) => setVoucherInput(e.target.value)}
-                        placeholder="HELLOMINI"
-                        className="w-full rounded-lg border border-[#dfd2c3] bg-[#fbf7f2] py-2 pr-3 pl-8 text-xs font-semibold tracking-wider text-[#241712] uppercase outline-none focus:border-[#7a1212]"
+                        placeholder="Masukkan kode"
+                        className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3 pl-8 font-semibold tracking-caps text-ink uppercase"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={handleApplyVoucher}
-                      className="rounded-lg bg-[#e6dfd7] px-3.5 py-2 text-[10px] font-bold tracking-wider text-[#523f36] uppercase transition hover:bg-[#7a1212] hover:text-white"
+                      className="rounded-lg bg-subtle px-3.5 py-2 text-xs font-medium text-ink-2 transition hover:bg-brand hover:text-white"
                     >
-                      TERAPKAN
+                      Terapkan
                     </button>
                   </div>
 
                   {appliedVoucher && (
-                    <div className="mt-2 flex items-center justify-between rounded-lg border border-[#f2d4d4] bg-[#fff8f8] px-3 py-1.5 text-[10px] font-semibold text-[#7a1212]">
+                    <div className="mt-2 flex items-center justify-between rounded-lg border border-brand/20 bg-brand-soft px-3 py-1.5 text-2xs font-semibold text-brand">
                       <span>
-                        ✓ {appliedVoucher} Aktif (Potongan 10% First Order)
+                        ✓ {appliedVoucher} aktif · potongan 10%
                       </span>
                       <button
                         type="button"
@@ -956,7 +823,7 @@ function CustomerCartInner(): React.JSX.Element {
                           setVoucherInput("");
                         }}
                         aria-label="Hapus voucher"
-                        className="text-[#7a1212] hover:opacity-75"
+                        className="text-brand hover:opacity-75"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -964,7 +831,7 @@ function CustomerCartInner(): React.JSX.Element {
                   )}
 
                   {voucherNotice && (
-                    <p className="mt-1.5 text-[10px] text-[#7a1212]">
+                    <p className="mt-1.5 text-2xs text-brand">
                       {voucherNotice}
                     </p>
                   )}
@@ -973,190 +840,19 @@ function CustomerCartInner(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={handleProceedCheckout}
-                  className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#7a1212] px-4 text-[10px] font-bold tracking-wider text-white uppercase transition hover:bg-[#5e0d0d]"
+                  className="btn-primary btn-sm mt-4 flex w-full"
                 >
-                  <span>LANJUT KE CHECKOUT</span>
+                  <span>Lanjut ke checkout</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </section>
             </div>
           </div>
         )}
-      </main>
+      </div>
 
-      {/* Footer */}
-      <footer className="border-t border-[#e7dcd0] bg-[#fbf7f2] pt-10 pb-6 text-xs text-[#6b584e]">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:px-6 md:grid-cols-12">
-          <div className="space-y-2.5 md:col-span-4">
-            <p className="font-serif text-lg font-bold text-[#241712]">
-              Levana Studio
-            </p>
-            <p className="text-[9px] font-semibold tracking-wider text-[#8c776b] uppercase">
-              COMPLETE YOUR LOOK • LEVANA STUDIO
-            </p>
-            <p className="text-[11px] leading-relaxed">
-              Koleksi esensial hijab micro-modal ultra-ringan dengan kurasi
-              siluet presisi untuk keanggunan praktis dan kenyamanan aktif
-              harian mahasiswi.
-            </p>
-            <div className="space-y-1 pt-1 text-[11px]">
-              <p className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>Studio Jakarta Selatan, DKI Jakarta, Indonesia</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>hello@levanastudio.id</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <MessageCircle className="h-3.5 w-3.5 text-[#7a1212]" />
-                <span>WhatsApp Concierge: +62 812-8900-1190</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              BELANJA
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Mini Pashmina (160×65 cm)
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Katalog Lengkap
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Bahan Micro-Modal
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop" className="hover:text-[#7a1212]">
-                  Cek Ketersediaan Varian
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              GAYA &amp; KOMUNITAS
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Inspirasi Gaya Kuliah
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Panduan Padu-Padan
-                </Link>
-              </li>
-              <li>
-                <Link href="/style" className="hover:text-[#7a1212]">
-                  Lookbook Kampus &amp; Kafe
-                </Link>
-              </li>
-              <li>
-                <Link href="/style-ai" className="hover:text-[#7a1212]">
-                  Komunitas #LevanaInStyle
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              PANDUAN &amp; BANTUAN
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Panduan Perawatan Kain
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  Kebijakan Ongkos Kirim
-                </Link>
-              </li>
-              <li>
-                <Link href="/guide" className="hover:text-[#7a1212]">
-                  FAQ &amp; Pertanyaan Umum
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Garansi 7 Hari Tukar Warna
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2 text-[11px] md:col-span-2">
-            <p className="text-[10px] font-bold tracking-wider text-[#241712] uppercase">
-              AKUN &amp; TENTANG
-            </p>
-            <ul className="space-y-1.5">
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Cerita Brand
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="hover:text-[#7a1212]">
-                  Nilai &amp; Komitmen Studio
-                </Link>
-              </li>
-              <li>
-                <Link href="/customer/profile" className="hover:text-[#7a1212]">
-                  Profil Saya
-                </Link>
-              </li>
-              <li>
-                <Link href="/customer/orders" className="hover:text-[#7a1212]">
-                  Status Pesanan
-                </Link>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-8 flex max-w-6xl flex-col items-center justify-between gap-3 border-t border-[#e7dcd0] px-4 pt-4 text-[10px] text-[#8c776b] sm:flex-row sm:px-6">
-          <p>
-            © 2025 Levana Studio. Hak Cipta Dilindungi. Dibuat dengan bangga di
-            Jakarta.
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {["BCA", "MANDIRI", "QRIS", "GOPAY", "JNE", "SICEPAT"].map(
-              (badge) => (
-                <span
-                  key={badge}
-                  className="rounded border border-[#e7dcd0] bg-white px-2 py-0.5 text-[9px] font-bold text-[#523f36]"
-                >
-                  {badge}
-                </span>
-              )
-            )}
-          </div>
-          <div className="flex items-center gap-3 uppercase">
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              KEBIJAKAN PRIVASI
-            </Link>
-            <span>•</span>
-            <Link href="/guide" className="hover:text-[#7a1212]">
-              SYARAT &amp; KETENTUAN
-            </Link>
-          </div>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </PublicLayout>
   );
 }
 
@@ -1164,7 +860,7 @@ export default function CustomerCartPage(): React.JSX.Element {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#f7f1ea] text-xs text-[#6b584e]">
+        <div className="flex min-h-screen items-center justify-center bg-subtle text-xs text-ink-2">
           Memuat keranjang belanja...
         </div>
       }

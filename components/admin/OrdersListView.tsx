@@ -1,4 +1,5 @@
 "use client";
+import { statusLabel } from "@/lib/ui/status";
 
 import React from "react";
 import {
@@ -211,29 +212,29 @@ const STATUS_BADGE_MAP: Record<
   { pill: string; dot: string; subtextColor: string }
 > = {
   "Sedang dikemas": {
-    pill: "bg-sky-50 text-sky-700 border border-sky-100",
-    dot: "bg-sky-500",
-    subtextColor: "text-sky-700",
+    pill: "bg-info-soft text-info border border-info/25",
+    dot: "bg-info",
+    subtextColor: "text-info",
   },
   Dikirim: {
-    pill: "bg-indigo-50 text-indigo-700 border border-indigo-100",
-    dot: "bg-indigo-600",
-    subtextColor: "text-indigo-600",
+    pill: "bg-info-soft text-info border border-info/25",
+    dot: "bg-info",
+    subtextColor: "text-info",
   },
   "Belum bayar": {
-    pill: "bg-[#f3ece4] text-[#6d5a4c] border border-[#e6dcd0]",
-    dot: "bg-[#6d5a4c]",
-    subtextColor: "text-[#897a70]",
+    pill: "bg-subtle text-ink-2 border border-line",
+    dot: "bg-ink-2",
+    subtextColor: "text-ink-3",
   },
   Selesai: {
-    pill: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    dot: "bg-emerald-600",
-    subtextColor: "text-emerald-600",
+    pill: "bg-success-soft text-success border border-success/25",
+    dot: "bg-success",
+    subtextColor: "text-success",
   },
   Dibatalkan: {
-    pill: "bg-red-50 text-red-700 border border-red-200",
-    dot: "bg-red-600",
-    subtextColor: "text-red-600",
+    pill: "bg-danger-soft text-danger border border-danger/25",
+    dot: "bg-danger",
+    subtextColor: "text-danger",
   },
 };
 
@@ -327,133 +328,133 @@ export default function OrdersListView({
       key: "Semua",
       label: `Semua Pesanan (${totalAllOrders})`,
       count: totalAllOrders,
-      pillClass: "bg-white/20 text-white",
+      pillClass: "bg-surface/20 text-white",
     },
     {
       key: "Belum bayar",
       label: "Menunggu Bayar",
       count: waitingPaymentCount,
-      pillClass: "bg-[#f3e6cc] text-[#8a6219]",
+      pillClass: "bg-warning-soft text-warning",
     },
     {
       key: "Sedang dikemas",
       label: "Perlu Diproses",
       count: needProcessCount,
       showBlueDot: true,
-      pillClass: "bg-[#e3f2fd] text-[#1d6fa5]",
+      pillClass: "bg-info-soft text-info",
     },
     {
       key: "Dikirim",
       label: `Dikirim (${shippingCount})`,
       count: shippingCount,
-      pillClass: "bg-[#eee8e1] text-[#57443c]",
+      pillClass: "bg-subtle text-ink-2",
     },
     {
       key: "Selesai",
       label: `Selesai (${completedCount})`,
       count: completedCount,
-      pillClass: "bg-[#eee8e1] text-[#57443c]",
+      pillClass: "bg-subtle text-ink-2",
     },
     {
       key: "Dibatalkan",
       label: `Dibatalkan (${cancelledCount})`,
       count: cancelledCount,
-      pillClass: "bg-[#eee8e1] text-[#57443c]",
+      pillClass: "bg-subtle text-ink-2",
     },
   ];
 
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
-          PESANAN / <span className="text-[#800a0a]">DAFTAR PESANAN</span>
+        <p className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
+          PESANAN / <span className="text-brand">DAFTAR PESANAN</span>
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-bold text-[#2d221b]">
+        <h1 className="mt-1 font-serif text-3xl text-ink font-medium">
           Daftar Pesanan
         </h1>
-        <p className="mt-1 text-xs text-[#6d5a4c]">
+        <p className="mt-1 text-xs text-ink-2">
           Kelola status pemesanan, verifikasi pembayaran, dan input resi pengiriman kurir Mini Pashmina.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+        <div className="rounded-xl border border-line bg-surface p-4">
           <div className="flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase leading-snug">
+            <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase leading-snug">
               TOTAL SELURUH
               <br />
               PESANAN
             </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f6eee5] text-[#57443c]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
               <ShoppingBag className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+          <p className="mt-3 text-xl font-medium text-ink">
             {totalAllOrders} Pesanan
           </p>
-          <p className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+          <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-success">
             <TrendingUp className="h-3.5 w-3.5" />
             <span>+12% dari pekan lalu</span>
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#f5e3b3] bg-[#fffdf7] p-4">
+        <div className="card p-4">
           <div className="flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-wider text-[#9c7324] uppercase leading-snug">
+            <span className="label-caps leading-snug">
               MENUNGGU
               <br />
               PEMBAYARAN
             </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fef3d6] text-[#b47b14]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
               <Clock className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-3 flex items-center gap-2">
-            <p className="font-serif text-xl font-bold text-[#2d221b]">
+            <p className="text-xl font-medium text-ink">
               {waitingPaymentCount} Pesanan
             </p>
-            <span className="rounded bg-[#fef0c7] px-2 py-0.5 text-[10px] font-bold text-[#9c7324]">
+            <span className="rounded bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning">
               Prioritas
             </span>
           </div>
-          <p className="mt-1.5 text-[11px] text-[#9c7324]">
+          <p className="mt-1.5 text-xs text-warning">
             • Perlu konfirmasi / Expired batas 24 jam
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#d6e8f7] bg-[#f9fcff] p-4">
+        <div className="card p-4">
           <div className="flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-wider text-[#2e6f9e] uppercase leading-snug">
+            <span className="label-caps leading-snug">
               PERLU DIPROSES
             </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e6f2fc] text-[#2563eb]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
               <Archive className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+          <p className="mt-3 text-xl font-medium text-ink">
             {needProcessCount} Pesanan
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#dbe3fa] bg-[#fafbff] p-4">
+        <div className="card p-4">
           <div className="flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-wider text-[#4f67b8] uppercase leading-snug">
+            <span className="label-caps leading-snug">
               DALAM PENGIRIMAN
             </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e8edfd] text-[#4358b0]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink-2">
               <Truck className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 font-serif text-xl font-bold text-[#2d221b]">
+          <p className="mt-3 text-xl font-medium text-ink">
             {shippingCount} Pesanan
           </p>
         </div>
       </div>
 
-      <section className="rounded-xl border border-[#eee3d9] bg-white p-4 space-y-3.5">
+      <section className="rounded-xl border border-line bg-surface p-4 space-y-3.5">
         <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#897a70]" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ink-3" />
             <input
               type="text"
               value={searchQuery}
@@ -462,7 +463,7 @@ export default function OrdersListView({
                 onPageChange(1);
               }}
               placeholder="Cari nomor pesanan (#LVN-...) atau nama customer..."
-              className="w-full rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] py-2.5 pr-3.5 pl-10 text-xs text-[#2d221b] placeholder:text-[#9c8e83] outline-none focus:border-[#800a0a]"
+              className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3.5 pl-10 text-ink"
             />
           </div>
 
@@ -474,7 +475,7 @@ export default function OrdersListView({
                 onActiveTabChange("Semua");
                 onPageChange(1);
               }}
-              className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2.5 pr-8 pl-3.5 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+              className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-8 pl-3.5 font-medium text-ink"
             >
               <option value="Semua">Status: Semua</option>
               <option value="Belum bayar">Belum bayar</option>
@@ -483,18 +484,18 @@ export default function OrdersListView({
               <option value="Selesai">Selesai</option>
               <option value="Dibatalkan">Dibatalkan</option>
             </select>
-            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
           </div>
 
           <div className="relative md:w-52">
-            <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+            <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             <select
               value={dateRangeLabel}
               onChange={(e) => {
                 onDateRangeChange(e.target.value);
                 onPageChange(1);
               }}
-              className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2.5 pr-7 pl-9 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+              className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-7 pl-9 font-medium text-ink"
             >
               <option value="1 Agu 2024 - 15 Agu 2024">
                 1 Agu 2024 - 15 Agu 2024
@@ -504,7 +505,7 @@ export default function OrdersListView({
               </option>
               <option value="Semua Tanggal">Semua Tanggal</option>
             </select>
-            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+            <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
           </div>
         </div>
 
@@ -527,20 +528,20 @@ export default function OrdersListView({
                 }}
                 className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                   isSelected
-                    ? "bg-[#800a0a] font-semibold text-white"
-                    : "bg-[#f8f3ed] text-[#4a3b32] hover:bg-[#efe6da]"
+                    ? "bg-brand font-semibold text-white"
+                    : "bg-subtle text-ink-2 hover:bg-subtle"
                 }`}
               >
                 <span>{tab.label}</span>
                 {tab.key !== "Semua" &&
                   !tab.label.includes(`(${tab.count})`) && (
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        isSelected ? "bg-white/20 text-white" : tab.pillClass
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold ${
+                        isSelected ? "bg-surface/20 text-white" : tab.pillClass
                       }`}
                     >
                       {tab.showBlueDot && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-info" />
                       )}
                       {tab.count}
                     </span>
@@ -551,11 +552,11 @@ export default function OrdersListView({
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-[#eee3d9] bg-white">
+      <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1020px] text-left text-xs">
             <thead>
-              <tr className="border-b border-[#eee3d9] bg-[#fdfaf7] text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <tr className="border-b border-line bg-surface text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 <th className="px-4 py-3.5">NO. &amp; ID PESANAN</th>
                 <th className="px-4 py-3.5">TANGGAL &amp; WAKTU</th>
                 <th className="px-4 py-3.5">NAMA CUSTOMER</th>
@@ -575,25 +576,25 @@ export default function OrdersListView({
                 return (
                   <tr
                     key={order.id}
-                    className={`border-b border-[#f3ebe2] last:border-0 transition-colors ${
+                    className={`border-b border-line last:border-0 transition-colors ${
                       isHighlightedRow
-                        ? "bg-[#fffaf5]"
-                        : "bg-white hover:bg-[#fffaf7]"
+                        ? "bg-surface"
+                        : "bg-surface hover:bg-surface"
                     }`}
                   >
                     <td className="px-4 py-4 align-top">
                       <div className="flex items-start gap-2">
-                        <span className="text-[11px] font-medium text-[#897a70]">
+                        <span className="text-xs font-medium text-ink-3">
                           {order.rowNo}
                         </span>
                         <div>
-                          <p className="font-bold text-[#800a0a]">
+                          <p className="font-semibold text-brand">
                             {order.orderCode.slice(0, 5)}
                           </p>
-                          <p className="font-bold text-[#800a0a]">
+                          <p className="font-semibold text-brand">
                             {order.orderCode.slice(5)}
                           </p>
-                          <span className="mt-1.5 inline-block rounded border border-[#e8dfd3] bg-[#fdfaf7] px-1.5 py-0.5 text-[10px] text-[#6d5a4c]">
+                          <span className="mt-1.5 inline-block rounded border border-line bg-surface px-1.5 py-0.5 text-2xs text-ink-2">
                             {order.serviceBadge}
                           </span>
                         </div>
@@ -601,30 +602,30 @@ export default function OrdersListView({
                     </td>
 
                     <td className="px-4 py-4 align-top whitespace-nowrap">
-                      <p className="font-medium text-[#2d221b]">
+                      <p className="font-medium text-ink">
                         {order.dateLabel}
                       </p>
-                      <p className="mt-1 text-[11px] text-[#897a70]">
+                      <p className="mt-1 text-xs text-ink-3">
                         {order.timeLabel}
                       </p>
                     </td>
 
                     <td className="px-4 py-4 align-top">
-                      <p className="font-bold text-[#2d221b]">
+                      <p className="font-semibold text-ink">
                         {order.customerName}
                       </p>
                       {order.customerRoleOrCampus && (
-                        <p className="mt-0.5 text-[11px] text-[#897a70]">
+                        <p className="mt-0.5 text-xs text-ink-3">
                           {order.customerRoleOrCampus}
                         </p>
                       )}
                       {order.customerCity && (
-                        <p className="text-[11px] text-[#897a70]">
+                        <p className="text-xs text-ink-3">
                           {order.customerCity}
                         </p>
                       )}
                       {order.customerPhone && (
-                        <p className="mt-1 text-[11px] text-[#897a70]">
+                        <p className="mt-1 text-xs text-ink-3">
                           {order.customerPhone}
                         </p>
                       )}
@@ -636,7 +637,7 @@ export default function OrdersListView({
                         <img
                           src={order.itemImage}
                           alt={order.itemTitle}
-                          className="h-9 w-9 shrink-0 rounded-md border border-[#eee3d9] bg-[#f6eee5] object-cover"
+                          className="h-9 w-9 shrink-0 rounded-md border border-line bg-subtle object-cover"
                           onError={(e) => {
                             const img = e.currentTarget;
                             img.onerror = null;
@@ -644,10 +645,10 @@ export default function OrdersListView({
                           }}
                         />
                         <div>
-                          <p className="font-semibold text-[#2d221b]">
+                          <p className="font-semibold text-ink">
                             {order.itemTitle}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#897a70]">
+                          <p className="mt-0.5 text-xs text-ink-3">
                             {order.itemMeta}
                           </p>
                         </div>
@@ -655,28 +656,28 @@ export default function OrdersListView({
                     </td>
 
                     <td className="px-4 py-4 align-top whitespace-nowrap">
-                      <p className="font-bold text-[#2d221b]">
+                      <p className="font-semibold text-ink">
                         {formatRupiah(order.totalPrice)}
                       </p>
-                      <p className="mt-1 text-[11px] text-[#897a70]">
+                      <p className="mt-1 text-xs text-ink-3">
                         {order.paymentMethod}
                       </p>
                     </td>
 
                     <td className="px-4 py-4 align-top whitespace-nowrap">
                       {order.paymentStatus === "Berhasil" ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
+                          <span className="h-1.5 w-1.5 rounded-full bg-success" />
                           <span>Berhasil</span>
                         </span>
                       ) : (
                         <div>
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">
+                            <span className="h-1.5 w-1.5 rounded-full bg-warning" />
                             <span>Menunggu</span>
                           </span>
                           {order.paymentDeadlineText && (
-                            <p className="mt-1.5 text-[10px] font-medium text-amber-700">
+                            <p className="mt-1.5 text-2xs font-medium text-warning">
                               {order.paymentDeadlineText}
                             </p>
                           )}
@@ -686,21 +687,21 @@ export default function OrdersListView({
 
                     <td className="px-4 py-4 align-top whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${style.pill}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${style.pill}`}
                       >
                         {order.status === "Selesai" ? (
-                          <Check className="h-3 w-3 text-emerald-600" />
+                          <Check className="h-3 w-3 text-success" />
                         ) : (
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
                           />
                         )}
-                        <span>{order.status}</span>
+                        <span>{statusLabel(order.status)}</span>
                       </span>
 
                       {order.statusSubtext && (
                         <p
-                          className={`mt-1.5 text-[11px] font-medium ${style.subtextColor}`}
+                          className={`mt-1.5 text-xs font-medium ${style.subtextColor}`}
                         >
                           {order.statusSubtext}
                         </p>
@@ -711,7 +712,7 @@ export default function OrdersListView({
                       <button
                         type="button"
                         onClick={() => onSelectOrder(order)}
-                        className="inline-flex flex-col items-center justify-center rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-[11px] font-medium text-[#2d221b] leading-tight transition-colors hover:bg-[#faf6f0]"
+                        className="inline-flex flex-col items-center justify-center rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink leading-tight transition-colors hover:bg-subtle"
                       >
                         <span>Lihat</span>
                         <span>Detail</span>
@@ -725,7 +726,7 @@ export default function OrdersListView({
                 <tr>
                   <td
                     colSpan={8}
-                    className="py-12 text-center text-xs text-[#897a70]"
+                    className="py-12 text-center text-xs text-ink-3"
                   >
                     Tidak ada pesanan yang sesuai dengan filter.
                   </td>
@@ -735,20 +736,20 @@ export default function OrdersListView({
           </table>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee3d9] bg-[#fdfaf7] px-5 py-3.5 text-xs">
-          <p className="text-[#6d5a4c]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3.5 text-xs">
+          <p className="text-ink-2">
             Menampilkan{" "}
-            <strong className="font-semibold text-[#2d221b]">
+            <strong className="font-semibold text-ink">
               {filteredOrders.length === 0
                 ? 0
                 : (currentPage - 1) * pageSize + 1}
             </strong>{" "}
             –{" "}
-            <strong className="font-semibold text-[#2d221b]">
+            <strong className="font-semibold text-ink">
               {Math.min(currentPage * pageSize, filteredOrders.length)}
             </strong>{" "}
             dari{" "}
-            <strong className="font-semibold text-[#2d221b]">
+            <strong className="font-semibold text-ink">
               {totalAllOrders}
             </strong>{" "}
             pesanan aktif
@@ -759,7 +760,7 @@ export default function OrdersListView({
               type="button"
               disabled={currentPage === 1}
               onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#57443c] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>Sebelumnya</span>
@@ -768,10 +769,10 @@ export default function OrdersListView({
             <button
               type="button"
               onClick={() => onPageChange(1)}
-              className={`h-7 min-w-[28px] rounded-lg px-2 text-xs font-bold ${
+              className={`h-7 min-w-[28px] rounded-lg px-2 text-xs font-semibold ${
                 currentPage === 1
-                  ? "bg-[#800a0a] text-white"
-                  : "border border-[#e6dcd1] bg-white text-[#2d221b]"
+                  ? "bg-brand text-white"
+                  : "border border-line bg-surface text-ink"
               }`}
             >
               1
@@ -783,8 +784,8 @@ export default function OrdersListView({
                 onClick={() => onPageChange(2)}
                 className={`h-7 min-w-[28px] rounded-lg px-2 text-xs font-medium ${
                   currentPage === 2
-                    ? "bg-[#800a0a] text-white font-bold"
-                    : "border border-[#e6dcd1] bg-white text-[#2d221b] hover:bg-[#faf6f0]"
+                    ? "bg-brand text-white font-semibold"
+                    : "border border-line bg-surface text-ink hover:bg-subtle"
                 }`}
               >
                 2
@@ -797,8 +798,8 @@ export default function OrdersListView({
                 onClick={() => onPageChange(3)}
                 className={`h-7 min-w-[28px] rounded-lg px-2 text-xs font-medium ${
                   currentPage === 3
-                    ? "bg-[#800a0a] text-white font-bold"
-                    : "border border-[#e6dcd1] bg-white text-[#2d221b] hover:bg-[#faf6f0]"
+                    ? "bg-brand text-white font-semibold"
+                    : "border border-line bg-surface text-ink hover:bg-subtle"
                 }`}
               >
                 3
@@ -806,7 +807,7 @@ export default function OrdersListView({
             )}
 
             {totalPages > 4 && (
-              <span className="px-1.5 text-[#897a70]">...</span>
+              <span className="px-1.5 text-ink-3">...</span>
             )}
 
             {totalPages > 3 && (
@@ -815,8 +816,8 @@ export default function OrdersListView({
                 onClick={() => onPageChange(totalPages)}
                 className={`h-7 min-w-[28px] rounded-lg px-2 text-xs font-medium ${
                   currentPage === totalPages
-                    ? "bg-[#800a0a] text-white font-bold"
-                    : "border border-[#e6dcd1] bg-white text-[#2d221b] hover:bg-[#faf6f0]"
+                    ? "bg-brand text-white font-semibold"
+                    : "border border-line bg-surface text-ink hover:bg-subtle"
                 }`}
               >
                 {totalPages}
@@ -827,7 +828,7 @@ export default function OrdersListView({
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#2d221b] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span>Selanjutnya</span>
               <ChevronRight className="h-3.5 w-3.5" />

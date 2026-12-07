@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { escapeLike } from "@/lib/escapeLike";
 import {
   clearAdminSession,
   getAdminSession,
@@ -47,14 +48,14 @@ export default function AdminRouteGuard({
         const byEmail = await supabase
           .from("admins")
           .select("id, auth_user_id, full_name, email, phone, role, status")
-          .ilike("email", authUser.email)
+          .ilike("email", escapeLike(authUser.email))
           .maybeSingle();
         adminRow = byEmail.data ?? null;
       }
 
       if (!adminRow || !isActiveAdminStatus(adminRow.status)) {
         clearAdminSession();
-        router.replace("/customer/dashboard");
+        router.replace("/");
         return;
       }
 
@@ -94,7 +95,7 @@ export default function AdminRouteGuard({
 
   if (!allowed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f1ea] text-xs text-[#6b584e]">
+      <div className="flex min-h-screen items-center justify-center bg-subtle text-xs text-ink-2">
         Memverifikasi hak akses portal admin...
       </div>
     );

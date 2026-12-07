@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { useActiveAdmin, normalizeRoleValue } from "@/components/admin/Sidebar";
 import { supabase } from "@/lib/supabase";
+import { escapeLike } from "@/lib/escapeLike";
 import {
   Plus,
   Search,
@@ -302,6 +303,8 @@ export default function KelolaProdukPage(): React.JSX.Element {
     setSavingStock(false);
   };
 
+  // Resi tidak lagi dibuat dari halaman produk (resi asli diisi di Pesanan → detail).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const openResiModal = (item: ProductItem) => {
     setResiModalItem(item);
     setResiCourier("JNE REG");
@@ -341,7 +344,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
         const { data: matchedOrders } = await supabase
           .from("orders")
           .select("id, order_code")
-          .ilike("order_code", cleanOrder)
+          .ilike("order_code", escapeLike(cleanOrder))
           .limit(1);
 
         if (matchedOrders && matchedOrders.length > 0) {
@@ -404,15 +407,15 @@ export default function KelolaProdukPage(): React.JSX.Element {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-xs">
-              <span className="rounded-md bg-[#f5ebe0] px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#800a0a] uppercase">
+              <span className="rounded-md bg-subtle px-2.5 py-1 text-2xs font-semibold tracking-caps text-brand uppercase">
                 KATALOG E-COMMERCE
               </span>
-              <span className="text-[#897a70]">/ Koleksi Produk Levana</span>
+              <span className="text-ink-3">/ Koleksi Produk Levana</span>
             </div>
-            <h1 className="mt-2 font-serif text-3xl font-bold text-[#231914]">
+            <h1 className="mt-2 font-serif text-3xl text-ink font-medium">
               Kelola Produk
             </h1>
-            <p className="mt-1 text-xs text-[#6d5a4c]">
+            <p className="mt-1 text-xs text-ink-2">
               {isOwner
                 ? "Tambah, edit detail & harga produk, ubah stok, aktif/nonaktifkan, lihat detail, generate resi otomatis, serta hapus produk secara permanen."
                 : "Tambah produk baru, update stok fisik, ubah status aktif/nonaktif, lihat detail produk, dan generate resi otomatis."}
@@ -421,8 +424,8 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {!isOwner && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6dcd1] bg-white px-3 py-2 text-[11px] font-semibold text-[#57423B]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#800a0a]" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-brand" />
                 <span>Staf: Stok, Status &amp; Resi</span>
               </span>
             )}
@@ -430,7 +433,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
             <button
               type="button"
               onClick={() => router.push("/admin/kelola-produk/tambah")}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#800a0a] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#640707]"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
             >
               <Plus className="h-4 w-4" />
               <span>Tambah Produk Baru</span>
@@ -440,81 +443,81 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
         {/* 4 Kartu Ringkasan */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+          <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 TOTAL PRODUK
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f6eee5] text-[#800a0a]">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-subtle text-brand">
                 <ShoppingBag className="h-3.5 w-3.5" />
               </div>
             </div>
-            <p className="mt-2.5 font-serif text-2xl font-bold text-[#231914]">
+            <p className="mt-2.5 text-2xl font-semibold text-ink">
               {loading ? "..." : activeCount}{" "}
-              <span className="font-sans text-xs font-semibold text-[#800a0a]">
+              <span className="font-sans text-xs font-semibold text-brand">
                 Varian SKU Aktif
               </span>
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+          <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 TOTAL STOK FISIK
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f6eee5] text-[#6d5a4c]">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <Warehouse className="h-3.5 w-3.5" />
               </div>
             </div>
-            <p className="mt-2.5 font-serif text-2xl font-bold text-[#231914]">
+            <p className="mt-2.5 text-2xl font-semibold text-ink">
               {loading ? "..." : totalPhysicalStock}{" "}
-              <span className="font-sans text-xs font-medium text-[#7c6d63]">
+              <span className="font-sans text-xs font-medium text-ink-2">
                 Pcs Siap Jual
               </span>
             </p>
-            <p className="mt-1.5 text-[11px] text-[#7c6d63]">
+            <p className="mt-1.5 text-xs text-ink-2">
               Gudang Utama Levana Studio
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+          <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 STOK MENIPIS
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#fef6e4] text-[#b47b14]">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-warning-soft text-warning">
                 <BellRing className="h-3.5 w-3.5" />
               </div>
             </div>
-            <p className="mt-2.5 font-serif text-2xl font-bold text-[#231914]">
+            <p className="mt-2.5 text-2xl font-semibold text-ink">
               {loading ? "..." : lowStockCount}{" "}
-              <span className="font-sans text-xs font-semibold text-[#b47b14]">
+              <span className="font-sans text-xs font-semibold text-warning">
                 Varian SKU
               </span>
             </p>
-            <p className="mt-1.5 truncate text-[11px] text-[#b47b14]">
+            <p className="mt-1.5 truncate text-xs text-warning">
               {lowStockItems.length > 0
                 ? `${lowStockItems[0].name} (< 25 pcs)`
                 : "Stok aman di atas 25 pcs"}
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#eee3d9] bg-white p-4">
+          <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+              <span className="text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                 PRODUK NONAKTIF
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#f6eee5] text-[#6d5a4c]">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-subtle text-ink-2">
                 <EyeOff className="h-3.5 w-3.5" />
               </div>
             </div>
-            <p className="mt-2.5 font-serif text-2xl font-bold text-[#231914]">
+            <p className="mt-2.5 text-2xl font-semibold text-ink">
               {loading ? "..." : inactiveCount}{" "}
-              <span className="font-sans text-xs font-medium text-[#7c6d63]">
+              <span className="font-sans text-xs font-medium text-ink-2">
                 Varian Arsip
               </span>
             </p>
-            <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
+            <p className="mt-1.5 text-xs font-medium text-success">
               {totalCount > 0
                 ? `${Math.round((activeCount / totalCount) * 100)}% Katalog Ditayangkan`
                 : "Belum ada produk"}
@@ -523,8 +526,8 @@ export default function KelolaProdukPage(): React.JSX.Element {
         </div>
 
         {/* Tabs + Search & Sort */}
-        <section className="space-y-4 rounded-xl border border-[#eee3d9] bg-white p-4">
-          <div className="flex items-center gap-5 overflow-x-auto border-b border-[#f3ebe2] pb-2.5 text-xs">
+        <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
+          <div className="flex items-center gap-5 overflow-x-auto border-b border-line pb-2.5 text-xs">
             {(
               [
                 { key: "Semua", label: "Semua Produk", count: totalCount },
@@ -548,18 +551,18 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   }}
                   className={`inline-flex shrink-0 items-center gap-1.5 pb-1 transition-colors ${
                     active
-                      ? "border-b-2 border-[#800a0a] font-bold text-[#800a0a]"
-                      : "font-medium text-[#7c6d63] hover:text-[#231914]"
+                      ? "border-b-2 border-brand font-semibold text-brand"
+                      : "font-medium text-ink-2 hover:text-ink"
                   }`}
                 >
                   <span>{t.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`rounded-full px-1.5 py-0.5 text-2xs font-semibold ${
                       t.key === "Stok Menipis"
-                        ? "bg-[#fef3d6] text-[#b47b14]"
+                        ? "bg-warning-soft text-warning"
                         : active
-                        ? "bg-[#f8ecec] text-[#800a0a]"
-                        : "bg-[#f3ece4] text-[#6d5a4c]"
+                        ? "bg-brand-soft text-brand"
+                        : "bg-subtle text-ink-2"
                     }`}
                   >
                     {t.count}
@@ -571,7 +574,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
             <div className="relative md:col-span-9">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#897a70]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
               <input
                 type="text"
                 value={searchQuery}
@@ -580,7 +583,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   setPage(1);
                 }}
                 placeholder="Cari berdasarkan nama produk atau kode SKU..."
-                className="w-full rounded-lg border border-[#e8dfd3] bg-[#fdfaf7] py-2 pr-3 pl-9 text-xs text-[#2d221b] placeholder:text-[#9c8e83] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full pr-3 pl-9 text-ink"
               />
             </div>
 
@@ -591,7 +594,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   setSortBy(e.target.value);
                   setPage(1);
                 }}
-                className="w-full appearance-none rounded-lg border border-[#e8dfd3] bg-white py-2 pr-8 pl-3 text-xs font-medium text-[#2d221b] outline-none focus:border-[#800a0a]"
+                className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full appearance-none pr-8 pl-3 font-medium text-ink"
               >
                 <option value="stok_terendah">Stok Terendah</option>
                 <option value="stok_terbanyak">Stok Terbanyak</option>
@@ -602,17 +605,17 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   </>
                 )}
               </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#6d5a4c]" />
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
             </div>
           </div>
         </section>
 
         {/* Tabel Kelola Produk */}
-        <section className="overflow-hidden rounded-xl border border-[#eee3d9] bg-white">
+        <section className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-left text-xs">
               <thead>
-                <tr className="border-b border-[#eee3d9] bg-[#fdfaf7] text-[10px] font-bold tracking-wider text-[#897a70] uppercase">
+                <tr className="border-b border-line bg-surface text-2xs font-semibold tracking-caps text-ink-3 uppercase">
                   <th className="px-4 py-3.5">NO.</th>
                   <th className="px-4 py-3.5">PRODUK &amp; FOTO</th>
                   <th className="px-4 py-3.5">KODE SKU</th>
@@ -628,7 +631,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   <tr>
                     <td
                       colSpan={isOwner ? 7 : 6}
-                      className="py-12 text-center text-xs text-[#897a70]"
+                      className="py-12 text-center text-xs text-ink-3"
                     >
                       Memuat katalog produk dari Supabase...
                     </td>
@@ -637,7 +640,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   <tr>
                     <td
                       colSpan={isOwner ? 7 : 6}
-                      className="py-12 text-center text-xs text-[#897a70]"
+                      className="py-12 text-center text-xs text-ink-3"
                     >
                       Belum ada produk tersimpan. Klik{" "}
                       <strong>+ Tambah Produk Baru</strong> untuk menambahkan
@@ -655,15 +658,15 @@ export default function KelolaProdukPage(): React.JSX.Element {
                     return (
                       <tr
                         key={item.id}
-                        className="border-b border-[#f3ebe2] last:border-0 hover:bg-[#fffaf7]"
+                        className="border-b border-line last:border-0 hover:bg-surface"
                       >
-                        <td className="px-4 py-4 align-middle text-[11px] text-[#897a70]">
+                        <td className="px-4 py-4 align-middle text-xs text-ink-3">
                           {item.rowNo}
                         </td>
 
                         <td className="px-4 py-4 align-middle">
                           <div className="flex items-center gap-3">
-                            <div className="h-12 w-10 shrink-0 overflow-hidden rounded-lg border border-[#eee3d9] bg-[#f8f3ed]">
+                            <div className="h-12 w-10 shrink-0 overflow-hidden rounded-lg border border-line bg-subtle">
                               {item.imageUrl ? (
                                 <img
                                   src={item.imageUrl}
@@ -671,22 +674,22 @@ export default function KelolaProdukPage(): React.JSX.Element {
                                   className="h-full w-full object-cover"
                                 />
                               ) : (
-                                <div className="flex h-full w-full items-center justify-center text-[10px] font-bold text-[#897a70]">
+                                <div className="flex h-full w-full items-center justify-center text-2xs font-semibold text-ink-3">
                                   IMG
                                 </div>
                               )}
                             </div>
 
                             <div>
-                              <p className="font-bold text-[#231914]">
+                              <p className="font-semibold text-ink">
                                 {item.name}
                               </p>
-                              <p className="mt-0.5 text-[11px] text-[#7c6d63]">
+                              <p className="mt-0.5 text-xs text-ink-2">
                                 {item.specText}
                               </p>
                               {item.shadeLabel && (
-                                <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] font-bold tracking-wide uppercase">
-                                  <span className="inline-flex items-center gap-1 text-[#800a0a]">
+                                <div className="mt-1 flex flex-wrap items-center gap-2 text-2xs font-semibold tracking-caps uppercase">
+                                  <span className="inline-flex items-center gap-1 text-brand">
                                     <span
                                       className="h-1.5 w-1.5 rounded-full"
                                       style={{
@@ -703,11 +706,11 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
                         <td className="px-4 py-4 align-middle whitespace-nowrap">
                           {item.sku ? (
-                            <span className="inline-block rounded border border-[#e8dfd3] bg-[#fdfaf7] px-2 py-1 font-mono text-[11px] font-semibold text-[#57443c]">
+                            <span className="inline-block rounded border border-line bg-surface px-2 py-1 num text-xs font-semibold text-ink-2">
                               {item.sku}
                             </span>
                           ) : (
-                            <span className="font-mono text-[11px] text-[#b5a89e]">
+                            <span className="num text-xs text-ink-3">
                               -
                             </span>
                           )}
@@ -715,11 +718,11 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
                         {isOwner && (
                           <td className="px-4 py-4 align-middle whitespace-nowrap">
-                            <p className="font-bold text-[#231914]">
+                            <p className="font-semibold text-ink">
                               {formatRupiah(item.price)}
                             </p>
                             {item.compareAtPrice && (
-                              <p className="text-[11px] text-[#9c8e83] line-through">
+                              <p className="text-xs text-ink-3 line-through">
                                 {formatRupiah(item.compareAtPrice)}
                               </p>
                             )}
@@ -729,28 +732,28 @@ export default function KelolaProdukPage(): React.JSX.Element {
                         <td className="px-4 py-4 align-middle whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <span
-                              className={`font-bold ${
-                                isLow ? "text-[#b47b14]" : "text-[#231914]"
+                              className={`font-semibold ${
+                                isLow ? "text-warning" : "text-ink"
                               }`}
                             >
                               {item.stock} pcs
                             </span>
                             {isLow ? (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-warning/25 bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning">
                                 <AlertTriangle className="h-3 w-3" />
                                 <span>Menipis</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-success/25 bg-success-soft px-2 py-0.5 text-2xs font-semibold text-success">
                                 <CheckCircle2 className="h-3 w-3" />
                                 <span>Aman</span>
                               </span>
                             )}
                           </div>
-                          <div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-[#f0e8de]">
+                          <div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-subtle">
                             <div
                               className={`h-full rounded-full ${
-                                isLow ? "bg-amber-500" : "bg-emerald-600"
+                                isLow ? "bg-warning" : "bg-success"
                               }`}
                               style={{ width: `${stockPercent}%` }}
                             />
@@ -764,48 +767,38 @@ export default function KelolaProdukPage(): React.JSX.Element {
                               onClick={() => handleToggleActive(item)}
                               aria-label="Toggle status produk"
                               className={`relative h-5 w-9 rounded-full transition-colors ${
-                                item.isActive ? "bg-[#800a0a]" : "bg-stone-300"
+                                item.isActive ? "bg-brand" : "bg-line-strong"
                               }`}
                             >
                               <span
-                                className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                                className={`absolute top-0.5 h-4 w-4 rounded-full bg-surface transition-transform ${
                                   item.isActive ? "left-4" : "left-0.5"
                                 }`}
                               />
                             </button>
-                            <span className="text-[11px] font-semibold text-[#231914]">
+                            <span className="text-xs font-semibold text-ink">
                               {item.isActive ? "Aktif" : "Nonaktif"}
                             </span>
                           </div>
                         </td>
 
                         <td className="px-4 py-4 align-middle text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5 text-[#6d5a4c]">
+                          <div className="inline-flex items-center gap-1.5 text-ink-2">
                             <button
                               type="button"
                               onClick={() => openStockModal(item)}
                               title="Update stok fisik"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-2 py-1 text-[10px] font-semibold text-[#231914] hover:bg-[#faf6f0]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-2xs font-semibold text-ink hover:bg-subtle"
                             >
-                              <PackagePlus className="h-3.5 w-3.5 text-[#800a0a]" />
+                              <PackagePlus className="h-3.5 w-3.5 text-brand" />
                               <span>Stok</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => openResiModal(item)}
-                              title="Automate resi pengiriman"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-2 py-1 text-[10px] font-semibold text-[#800a0a] hover:bg-[#fff5f5]"
-                            >
-                              <Truck className="h-3.5 w-3.5" />
-                              <span>Resi</span>
                             </button>
 
                             <button
                               type="button"
                               onClick={() => setPreviewItem(item)}
                               title="Lihat detail produk"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-2 py-1 text-[10px] font-semibold text-[#231914] hover:bg-[#faf6f0]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-2xs font-semibold text-ink hover:bg-subtle"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               <span>Detail</span>
@@ -823,7 +816,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                                     )
                                   }
                                   title="Edit detail & harga produk"
-                                  className="rounded-lg p-1.5 hover:bg-[#f6eee5] hover:text-[#231914]"
+                                  className="rounded-lg p-1.5 hover:bg-subtle hover:text-ink"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
@@ -831,7 +824,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                                   type="button"
                                   onClick={() => handleDeleteProduct(item.id)}
                                   title="Hapus produk secara permanen"
-                                  className="rounded-lg p-1.5 hover:bg-red-50 hover:text-red-700"
+                                  className="rounded-lg p-1.5 hover:bg-danger-soft hover:text-danger"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -847,35 +840,35 @@ export default function KelolaProdukPage(): React.JSX.Element {
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee3d9] bg-[#fdfaf7] px-5 py-3.5 text-xs">
-            <div className="flex flex-wrap items-center gap-3 text-[#6d5a4c]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3 text-ink-2">
               <p>
                 Menampilkan{" "}
-                <strong className="font-semibold text-[#231914]">
+                <strong className="font-semibold text-ink">
                   {filteredProducts.length === 0
                     ? 0
                     : (currentPage - 1) * pageSize + 1}
                 </strong>{" "}
                 –{" "}
-                <strong className="font-semibold text-[#231914]">
+                <strong className="font-semibold text-ink">
                   {Math.min(currentPage * pageSize, filteredProducts.length)}
                 </strong>{" "}
                 dari{" "}
-                <strong className="font-semibold text-[#231914]">
+                <strong className="font-semibold text-ink">
                   {filteredProducts.length}
                 </strong>{" "}
                 produk ({activeTab})
               </p>
 
               <label className="inline-flex items-center gap-1.5">
-                <span className="text-[11px] text-[#7c6d63]">Tampilkan:</span>
+                <span className="text-xs text-ink-2">Tampilkan:</span>
                 <select
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
                     setPage(1);
                   }}
-                  className="rounded-lg border border-[#e6dcd1] bg-white px-2.5 py-1 text-xs font-semibold text-[#231914] outline-none focus:border-[#800a0a]"
+                  className="h-8 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 px-2.5 font-semibold text-ink"
                 >
                   <option value={10}>10 produk</option>
                   <option value={50}>50 produk</option>
@@ -889,7 +882,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#6d5a4c] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span>Sebelumnya</span>
@@ -902,8 +895,8 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   onClick={() => setPage(pNum)}
                   className={`h-7 min-w-[28px] rounded-lg px-2 text-xs ${
                     currentPage === pNum
-                      ? "bg-[#800a0a] font-bold text-white"
-                      : "border border-[#e6dcd1] bg-white font-medium text-[#231914] hover:bg-[#faf6f0]"
+                      ? "bg-brand font-semibold text-white"
+                      : "border border-line bg-surface font-medium text-ink hover:bg-subtle"
                   }`}
                 >
                   {pNum}
@@ -914,7 +907,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-1.5 text-xs font-medium text-[#6d5a4c] hover:bg-[#faf6f0] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span>Berikutnya</span>
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -926,26 +919,26 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
       {stockModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-[#eee3d9] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3">
-              <h2 className="font-serif text-base font-bold text-[#231914]">
+          <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h2 className="text-base font-medium text-ink">
                 Update Stok Fisik
               </h2>
               <button
                 type="button"
                 onClick={() => setStockModalItem(null)}
-                className="rounded-lg p-1 text-[#897a70] hover:bg-[#f6eee5]"
+                className="rounded-lg p-1 text-ink-3 hover:bg-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <form onSubmit={handleSaveStock} className="mt-4 space-y-3 text-xs">
-              <p className="font-semibold text-[#231914]">
+              <p className="font-semibold text-ink">
                 {stockModalItem.name}
               </p>
               <div>
-                <label className="block font-semibold text-[#57443c]">
+                <label className="block font-semibold text-ink-2">
                   Jumlah Stok Fisik (Pcs)
                 </label>
                 <input
@@ -954,7 +947,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   required
                   value={stockInput}
                   onChange={(e) => setStockInput(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
+                  className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 mt-1 w-full px-3 text-ink"
                 />
               </div>
 
@@ -962,14 +955,14 @@ export default function KelolaProdukPage(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => setStockModalItem(null)}
-                  className="rounded-lg border border-[#e6dcd1] bg-white px-3.5 py-2 font-semibold text-[#231914]"
+                  className="rounded-lg border border-line bg-surface px-3.5 py-2 font-semibold text-ink"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingStock}
-                  className="rounded-lg bg-[#800a0a] px-4 py-2 font-semibold text-white hover:bg-[#640707] disabled:opacity-60"
+                  className="btn-primary btn-sm"
                 >
                   {savingStock ? "Menyimpan..." : "Simpan Stok"}
                 </button>
@@ -981,20 +974,20 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
       {resiModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#eee3d9] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#f3ebe2] pb-3">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
-                <h2 className="font-serif text-lg font-bold text-[#231914]">
+                <h2 className="text-lg font-medium text-ink">
                   Automate Resi Pengiriman
                 </h2>
-                <p className="text-[11px] text-[#7c6d63]">
+                <p className="text-xs text-ink-2">
                   {resiModalItem.name} • SKU: {resiModalItem.sku || "-"}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setResiModalItem(null)}
-                className="rounded-lg p-1 text-[#897a70] hover:bg-[#f6eee5]"
+                className="rounded-lg p-1 text-ink-3 hover:bg-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1005,13 +998,13 @@ export default function KelolaProdukPage(): React.JSX.Element {
               className="mt-4 space-y-3.5 text-xs"
             >
               <div>
-                <label className="block font-semibold text-[#57443c]">
+                <label className="block font-semibold text-ink-2">
                   Pilih Ekspedisi
                 </label>
                 <select
                   value={resiCourier}
                   onChange={(e) => handleRegenerateResi(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
+                  className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 mt-1 w-full px-3 text-ink"
                 >
                   <option value="JNE REG">JNE REG</option>
                   <option value="J&T EXPRESS">J&amp;T EXPRESS</option>
@@ -1023,13 +1016,13 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="font-semibold text-[#57443c]">
+                  <label className="font-semibold text-ink-2">
                     Nomor Resi Otomatis
                   </label>
                   <button
                     type="button"
                     onClick={() => handleRegenerateResi(resiCourier)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#800a0a] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
                   >
                     <Sparkles className="h-3 w-3" />
                     <span>Generate Ulang</span>
@@ -1041,16 +1034,16 @@ export default function KelolaProdukPage(): React.JSX.Element {
                     type="text"
                     value={generatedResi}
                     onChange={(e) => setGeneratedResi(e.target.value)}
-                    className="w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 font-mono text-xs font-bold text-[#231914] outline-none focus:border-[#800a0a]"
+                    className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 w-full px-3 num font-semibold text-ink"
                   />
                   <button
                     type="button"
                     onClick={handleCopyResi}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e6dcd1] bg-white px-3 py-2 text-xs font-semibold text-[#231914] hover:bg-[#faf6f0]"
+                    className="btn-secondary btn-sm shrink-0"
                   >
                     {copiedResi ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-emerald-700" />
+                        <Check className="h-3.5 w-3.5 text-success" />
                         <span>Tersalin</span>
                       </>
                     ) : (
@@ -1064,7 +1057,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
               </div>
 
               <div>
-                <label className="block font-semibold text-[#57443c]">
+                <label className="block font-semibold text-ink-2">
                   Terapkan ke Kode Pesanan (Opsional)
                 </label>
                 <input
@@ -1072,12 +1065,12 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   value={resiOrderCode}
                   onChange={(e) => setResiOrderCode(e.target.value)}
                   placeholder="Contoh: #LVN-102 atau ORD-01"
-                  className="mt-1 w-full rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 text-xs text-[#231914] outline-none focus:border-[#800a0a]"
+                  className="h-10 rounded-sm border border-line-strong bg-surface text-sm text-ink outline-none transition-colors placeholder:text-ink-3 hover:border-ink-3 focus:border-brand focus:ring-3 focus:ring-brand/12 mt-1 w-full px-3 text-ink"
                 />
               </div>
 
               {resiFeedback && (
-                <p className="rounded-lg border border-[#e6dcd1] bg-[#fdfaf7] px-3 py-2 text-[11px] font-medium text-[#231914]">
+                <p className="rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium text-ink">
                   {resiFeedback}
                 </p>
               )}
@@ -1085,7 +1078,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
               <div className="flex items-center justify-between pt-2">
                 <a
                   href="/tracking"
-                  className="text-[11px] font-semibold text-[#800a0a] underline"
+                  className="text-xs font-semibold text-brand underline"
                 >
                   Buka Halaman Pelacakan
                 </a>
@@ -1094,14 +1087,14 @@ export default function KelolaProdukPage(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => setResiModalItem(null)}
-                    className="rounded-lg border border-[#e6dcd1] bg-white px-3.5 py-2 font-semibold text-[#231914]"
+                    className="rounded-lg border border-line bg-surface px-3.5 py-2 font-semibold text-ink"
                   >
                     Tutup
                   </button>
                   <button
                     type="submit"
                     disabled={savingResi}
-                    className="rounded-lg bg-[#800a0a] px-4 py-2 font-semibold text-white hover:bg-[#640707] disabled:opacity-60"
+                    className="btn-primary btn-sm"
                   >
                     {savingResi ? "Memproses..." : "Terapkan Resi"}
                   </button>
@@ -1114,20 +1107,20 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
       {previewItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-[#eee3d9] bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[#f3ebe2] pb-3.5">
+          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-line pb-3.5">
               <div>
-                <p className="font-mono text-[11px] font-bold text-[#800a0a]">
+                <p className="num text-xs font-semibold text-brand">
                   {previewItem.sku || "TANPA SKU"}
                 </p>
-                <h2 className="mt-0.5 font-serif text-xl font-bold text-[#231914]">
+                <h2 className="mt-0.5 text-xl font-medium text-ink">
                   {previewItem.name}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewItem(null)}
-                className="rounded-lg p-1 text-[#897a70] hover:bg-[#f6eee5]"
+                className="rounded-lg p-1 text-ink-3 hover:bg-subtle"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1135,7 +1128,7 @@ export default function KelolaProdukPage(): React.JSX.Element {
 
             <div className="mt-4 space-y-3 text-xs">
               {previewItem.imageUrl && (
-                <div className="h-44 w-full overflow-hidden rounded-xl border border-[#eee3d9] bg-[#f8f3ed]">
+                <div className="h-44 w-full overflow-hidden rounded-xl border border-line bg-subtle">
                   <img
                     src={previewItem.imageUrl}
                     alt={previewItem.name}
@@ -1144,55 +1137,55 @@ export default function KelolaProdukPage(): React.JSX.Element {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#eee3d9] bg-[#fdfaf7] p-3.5">
+              <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-line bg-surface p-3.5">
                 <div>
-                  <span className="text-[10px] font-bold text-[#897a70] uppercase">
+                  <span className="text-2xs font-semibold text-ink-3 uppercase">
                     SPESIFIKASI / BAHAN
                   </span>
-                  <p className="mt-0.5 font-semibold text-[#231914]">
+                  <p className="mt-0.5 font-semibold text-ink">
                     {previewItem.specText}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-[#897a70] uppercase">
+                  <span className="text-2xs font-semibold text-ink-3 uppercase">
                     STOK &amp; STATUS
                   </span>
-                  <p className="mt-0.5 font-semibold text-[#231914]">
+                  <p className="mt-0.5 font-semibold text-ink">
                     {previewItem.stock} pcs •{" "}
                     {previewItem.isActive ? "Aktif" : "Nonaktif"}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-[#897a70] uppercase">
+                  <span className="text-2xs font-semibold text-ink-3 uppercase">
                     BERAT &amp; DIMENSI
                   </span>
-                  <p className="mt-0.5 text-[#57443c]">
+                  <p className="mt-0.5 text-ink-2">
                     {previewItem.weightGram} gr ({previewItem.boxDimensions} cm)
                   </p>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-[#897a70] uppercase">
+                  <span className="text-2xs font-semibold text-ink-3 uppercase">
                     DIBUAT PADA
                   </span>
-                  <p className="mt-0.5 text-[#57443c]">
+                  <p className="mt-0.5 text-ink-2">
                     {formatIndonesiaDateTime(previewItem.createdAt)}
                   </p>
                 </div>
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-[#897a70] uppercase">
+                <span className="text-2xs font-semibold text-ink-3 uppercase">
                   PANDUAN PERAWATAN
                 </span>
-                <p className="mt-0.5 text-[#57443c]">{previewItem.careGuide}</p>
+                <p className="mt-0.5 text-ink-2">{previewItem.careGuide}</p>
               </div>
 
               {isOwner && (
-                <div className="flex items-center justify-between border-t border-[#f3ebe2] pt-3">
-                  <span className="text-[11px] font-semibold text-[#7c6d63]">
+                <div className="flex items-center justify-between border-t border-line pt-3">
+                  <span className="text-xs font-semibold text-ink-2">
                     Harga Jual (Owner)
                   </span>
-                  <span className="font-serif text-base font-bold text-[#231914]">
+                  <span className="text-base font-medium text-ink">
                     {formatRupiah(previewItem.price)}
                   </span>
                 </div>
@@ -1202,20 +1195,8 @@ export default function KelolaProdukPage(): React.JSX.Element {
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const target = previewItem;
-                  setPreviewItem(null);
-                  openResiModal(target);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#e6dcd1] bg-white px-3.5 py-2 text-xs font-semibold text-[#800a0a] hover:bg-[#fff5f5]"
-              >
-                <Truck className="h-3.5 w-3.5" />
-                <span>Automate Resi</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setPreviewItem(null)}
-                className="rounded-lg bg-[#800a0a] px-4 py-2 text-xs font-semibold text-white"
+                className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white"
               >
                 Tutup
               </button>

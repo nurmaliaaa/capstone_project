@@ -20,8 +20,31 @@ function normalizeRole(rawRole?: string | null): "owner" | "admin_staf" {
   return "admin_staf";
 }
 
+/** Only an active owner who is logged in may create admin accounts. */
+async function requireOwner(req: Request): Promise<string | null> {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token) return "Sesi login tidak ditemukan.";
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !data.user) return "Sesi login tidak valid.";
+  const { data: caller } = await supabaseAdmin
+    .from("admins")
+    .select("role, status")
+    .eq("auth_user_id", data.user.id)
+    .maybeSingle();
+  const role = String(caller?.role || "").toLowerCase();
+  const status = String(caller?.status || "").toLowerCase();
+  if (!caller || !["owner", "super_admin", "super admin"].includes(role)) return "Hanya owner yang dapat menambah admin.";
+  if (status && !["aktif", "active"].includes(status)) return "Akun owner tidak aktif.";
+  return null;
+}
+
 export async function POST(req: Request) {
   try {
+    const denied = await requireOwner(req);
+    if (denied) {
+      return NextResponse.json({ error: denied }, { status: 403 });
+    }
+
     const body = await req.json();
     const fullName = String(body.full_name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
@@ -36,9 +59,15 @@ export async function POST(req: Request) {
       );
     }
 
-    if (password.length < 6) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return NextResponse.json({ error: "Format email tidak valid." }, { status: 400 });
+    }
+    if (fullName.length > 100 || phone.length > 20) {
+      return NextResponse.json({ error: "Nama atau nomor HP terlalu panjang." }, { status: 400 });
+    }
+    if (password.length < 8 || password.length > 72 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
       return NextResponse.json(
-        { error: "Password awal minimal 6 karakter." },
+        { error: "Password awal minimal 8 karakter dan berisi huruf serta angka." },
         { status: 400 }
       );
     }
@@ -62,7 +91,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Simpan data admin ke tabel public.admins termasuk kolom password
+    // 2. Simpan data admin ke tabel public.admins.
+    //    Password TIDAK disimpan di tabel ini — Supabase Auth sudah menyimpannya (ter-hash).
     const { data: adminRow, error: dbError } = await supabaseAdmin
       .from("admins")
       .insert([
@@ -71,7 +101,6 @@ export async function POST(req: Request) {
           full_name: fullName,
           email,
           phone,
-          password,
           role,
           status: "Aktif",
         },
@@ -82,12 +111,15 @@ export async function POST(req: Request) {
     if (dbError) {
       await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
       return NextResponse.json(
-        { error: dbError.message },
+        { error: "Gagal menyimpan data admin." },
         { status: 400 }
       );
     }
 
-    return NextResponse.json({ admin: adminRow }, { status: 201 });
+    // never send secrets back to the browser
+    const { password: _omit, ...safeAdmin } = (adminRow || {}) as Record<string, unknown>;
+    void _omit;
+    return NextResponse.json({ admin: safeAdmin }, { status: 201 });
   } catch {
     return NextResponse.json(
       { error: "Terjadi kesalahan pada server saat membuat akun admin." },
